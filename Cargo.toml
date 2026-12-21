@@ -1,0 +1,27 @@
+[package]
+name = "rice-ui"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+members = [
+  "crates/rice-core",
+  "crates/rice-dsl",
+  "crates/rice-macros",
+  "crates/rice-render",
+  "crates/rice-wayland",
+  "tools/rice-preview",
+]
+
+[dependencies]
+rice-render = { version = "0.1.0", path = "crates/rice-render" }
+rice-wayland = { version = "0.1.0", path = "crates/rice-wayland" }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+strip = true
+
+[workspace.dependencies]
+dpi = "0.1.2"

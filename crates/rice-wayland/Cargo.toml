@@ -1,0 +1,13 @@
+[package]
+name = "rice-wayland"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+calloop = "0.14.5"
+calloop-wayland-source = "0.4.2"
+dpi.workspace = true
+rice-render = { version = "0.1.0", path = "../rice-render" }
+smithay-client-toolkit = "0.21.1"
+thiserror = "2.0.21"
+wayland-client = "0.31.15"

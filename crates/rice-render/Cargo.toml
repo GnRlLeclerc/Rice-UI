@@ -1,0 +1,13 @@
+[package]
+name = "rice-render"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyrender = "0.16.0"
+anyrender_vello_cpu = "0.20.0"
+bytemuck = "1.25.2"
+dpi.workspace = true
+kurbo = "0.13.2"
+parley = { version = "0.14.0", features = ["bytemuck"] }
+peniko = "0.6.1"
