@@ -222,3 +222,37 @@ fn nested_evaluations_ignore_the_notes_of_others() {
     theme.set(2);
     assert_eq!(paint(), (20, 2));
 }
+
+#[test]
+fn new_bindings_notify_subscribers() {
+    let a = Property::new(1);
+    let tracker = Tracker::new();
+    tracker.track(|| a.get());
+    a.set_binding(|| 2);
+    assert!(tracker.is_dirty());
+}
+
+/// Checking the sources stops at the first change: the next ones might not be valid anymore.
+#[test]
+fn sources_after_a_change_are_not_evaluated() {
+    let connected = Property::new(true);
+    let signal = Property::new(0);
+    signal.set_binding({
+        let connected = connected.clone();
+        move || {
+            if connected.get() {
+                80
+            } else {
+                panic!("no signal")
+            }
+        }
+    });
+    let label = Property::new(0);
+    label.set_binding({
+        let connected = connected.clone();
+        move || if connected.get() { signal.get() } else { 0 }
+    });
+    assert_eq!(label.get(), 80);
+    connected.set(false);
+    assert_eq!(label.get(), 0);
+}
