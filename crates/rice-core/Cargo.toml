@@ -8,6 +8,7 @@ bitflags = "2.13.2"
 dpi.workspace = true
 rice-render = { version = "0.1.0", path = "../rice-render" }
 slab = "0.4.12"
+smol_str = "0.3.7"
 taffy = "0.17.0"
 xkeysym = "0.2.1"
 

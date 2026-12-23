@@ -1,2 +1,3 @@
 //! Properties, element tree, layout (taffy) and input routing.
 pub mod reactive;
+pub use smol_str::SmolStr as SharedString;
