@@ -1,8 +1,19 @@
 //! Conversions from our types to Wayland's.
 
+use rice_core::input::MouseButton;
 use rice_core::{Anchor, KeyboardMode, LayerLevel};
 use smithay_client_toolkit::reexports::client::protocol::wl_shm;
 use smithay_client_toolkit::shell::wlr_layer::{self, KeyboardInteractivity};
+
+/// Size of a layer when neither the app nor the compositor picks one.
+pub(crate) const DEFAULT_SIZE: u32 = 256;
+
+/// Size to ask for on one axis. 0 means stretched between both `edges`:
+/// compositors only accept it from layers anchored to them.
+pub(crate) fn requested_size(size: Option<u32>, anchor: Anchor, edges: Anchor) -> u32 {
+    let stretched = anchor.contains(edges);
+    size.unwrap_or(if stretched { 0 } else { DEFAULT_SIZE })
+}
 
 /// Picks the shm format matching the renderer's RGBA byte order
 pub(crate) fn pick_format(available: &[wl_shm::Format]) -> wl_shm::Format {
@@ -47,5 +58,17 @@ pub(crate) fn sctk_keyboard(mode: KeyboardMode) -> KeyboardInteractivity {
         KeyboardMode::None => KeyboardInteractivity::None,
         KeyboardMode::Exclusive => KeyboardInteractivity::Exclusive,
         KeyboardMode::OnDemand => KeyboardInteractivity::OnDemand,
+    }
+}
+
+/// Converts an evdev button code (see linux/input-event-codes.h).
+pub(crate) fn mouse_button(code: u32) -> MouseButton {
+    match code {
+        0x110 => MouseButton::Left,
+        0x111 => MouseButton::Right,
+        0x112 => MouseButton::Middle,
+        0x113 => MouseButton::Back,
+        0x114 => MouseButton::Forward,
+        code => MouseButton::Other(code),
     }
 }

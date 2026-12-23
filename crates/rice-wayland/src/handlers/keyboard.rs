@@ -16,7 +16,7 @@ fn send_key(state: &mut AppState, event: KeyEvent, key_state: KeyState) {
     };
     let key = rice_core::input::KeyEvent {
         keysym: event.keysym,
-        text: event.utf8.filter(|s| !s.is_empty()),
+        text: event.utf8.filter(|s| !s.is_empty()).map(Into::into),
         state: key_state,
     };
     state.send_event(&focus, Event::Key(key));

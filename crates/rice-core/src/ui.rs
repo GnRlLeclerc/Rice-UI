@@ -69,17 +69,15 @@ impl Ui {
 
     // --- Platform API ---
 
-    pub fn surfaces(&self) -> Vec<SurfaceId> {
-        self.surfaces.iter().map(Surface::id).collect()
-    }
-
     pub fn layer(&self, id: SurfaceId) -> &Layer {
         &self.surface(id).layer
     }
 
-    /// The layer configuration, if it changed since the last call.
-    pub fn layer_config_if_dirty(&self, id: SurfaceId) -> Option<LayerConfig> {
-        self.surface(id).config_if_dirty()
+    /// Returns the next layer whose configuration changed since it was last returned.
+    /// Call it until there is none left, as applying one can change the others.
+    pub fn next_dirty_layer(&self) -> Option<(SurfaceId, LayerConfig)> {
+        let mut surfaces = self.surfaces.iter();
+        surfaces.find_map(|surface| Some((surface.id(), surface.config_if_dirty()?)))
     }
 
     pub fn needs_redraw(&self, id: SurfaceId) -> bool {

@@ -102,13 +102,13 @@ fn pressing_again_after_a_missed_release() {
     let mut ui = Ui::new();
     let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
     let (a, b) = (MouseArea::new(), MouseArea::new());
-    let pressed = b.pressed.clone();
+    let pressed = [a.pressed.clone(), b.pressed.clone()];
     ui.append(surface.root(), a, fixed(50.0, 20.0));
     ui.append(surface.root(), b, fixed(50.0, 20.0));
     ui.render(surface, LogicalSize::new(100.0, 100.0), 1.0);
     press(&mut ui, surface, 10.0, 10.0);
     press(&mut ui, surface, 60.0, 10.0);
-    assert!(pressed.get());
+    assert_eq!(pressed.map(|pressed| pressed.get()), [false, true]);
 }
 
 #[test]
@@ -158,16 +158,33 @@ fn redraw_tracking() {
 fn layer_config_changes() {
     let mut ui = Ui::new();
     let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
-    assert!(ui.layer_config_if_dirty(surface).is_some(), "first call");
-    assert!(
-        ui.layer_config_if_dirty(surface).is_none(),
-        "nothing changed"
-    );
+    assert!(ui.next_dirty_layer().is_some(), "first call");
+    assert!(ui.next_dirty_layer().is_none(), "nothing changed");
     ui.layer(surface).visible.set(false);
-    let config = ui
-        .layer_config_if_dirty(surface)
-        .expect("visibility changed");
+    let (id, config) = ui.next_dirty_layer().expect("visibility changed");
+    assert_eq!(id, surface);
     assert!(!config.visible);
+}
+
+/// E.g. a tooltip shown while an element of a panel is hovered, when the panel gets hidden.
+#[test]
+fn applying_a_layer_can_change_a_previous_one() {
+    let mut ui = Ui::new();
+    let hovered = Property::new(true);
+    let tooltip = Layer::new("tooltip");
+    tooltip.visible.set_binding({
+        let hovered = hovered.clone();
+        move || hovered.get()
+    });
+    let tooltip = ui.add_layer(tooltip, Item, Style::default());
+    let panel = ui.add_layer(Layer::new("panel"), Item, Style::default());
+    while ui.next_dirty_layer().is_some() {}
+
+    ui.layer(panel).visible.set(false);
+    assert_eq!(ui.next_dirty_layer().map(|(id, _)| id), Some(panel));
+    hovered.set(false);
+    assert_eq!(ui.next_dirty_layer().map(|(id, _)| id), Some(tooltip));
+    assert!(ui.next_dirty_layer().is_none());
 }
 
 #[test]

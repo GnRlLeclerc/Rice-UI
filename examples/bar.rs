@@ -132,6 +132,10 @@ fn main() -> Result<(), rice_ui::wayland::Error> {
         let open = panel_open.clone();
         move || open.get()
     });
+    layer.closed.on({
+        let open = panel_open.clone();
+        move |_| open.set(false)
+    });
     let panel = ui.add_layer(
         layer,
         Rectangle::new()

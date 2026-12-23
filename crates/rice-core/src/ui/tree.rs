@@ -4,7 +4,7 @@ use dpi::LogicalSize;
 use rice_render::kurbo::{Point, Rect, Vec2};
 use rice_render::text::TextContext;
 use taffy::prelude::length;
-use taffy::{AvailableSpace, Display, NodeId, Style, TaffyTree, TraversePartialTree};
+use taffy::{AvailableSpace, Dimension, Display, NodeId, Style, TaffyTree, TraversePartialTree};
 
 use super::elements::{Element, MeasureContext, PaintContext};
 use crate::Property;
@@ -16,7 +16,7 @@ pub(super) struct Tree(TaffyTree<ElementNode>);
 struct ElementNode {
     /// The actual element with its properties
     element: Box<dyn Element>,
-    /// Taffy-side property, which is copied into taffy before each layout computation.
+    /// Taffy-side layout style, which is copied into taffy before each layout computation.
     style: Property<Style>,
 }
 
@@ -136,14 +136,11 @@ impl Tree {
         scale: f64,
         text: &mut TextContext,
     ) {
-        self.sync_styles(root);
-
-        let mut root_style = self.0.style(root).expect("root exists").clone();
-        root_style.size = taffy::Size {
+        let root_size = taffy::Size {
             width: length(size.width as f32),
             height: length(size.height as f32),
         };
-        self.0.set_style(root, root_style).expect("root exists");
+        self.sync_styles(root, Some(root_size));
 
         let available = taffy::Size {
             width: AvailableSpace::Definite(size.width as f32),
@@ -168,9 +165,11 @@ impl Tree {
     }
 
     /// Copies each node's style property into taffy where it changed.
+    /// The given `size` replaces that of the given root node for computing the layout.
     /// TODO: may disappear if we build our own tree instead while still relying on taffy elements inside.
-    fn sync_styles(&mut self, id: NodeId) {
-        let style = self.style(id).get();
+    fn sync_styles(&mut self, id: NodeId, size: Option<taffy::Size<Dimension>>) {
+        let mut style = self.style(id).get();
+        style.size = size.unwrap_or(style.size);
         if *self.0.style(id).expect("node exists") != style {
             self.0.set_style(id, style).expect("node exists");
         }
@@ -180,7 +179,7 @@ impl Tree {
             self.0.mark_dirty(id).expect("node exists");
         }
         for child in children {
-            self.sync_styles(child);
+            self.sync_styles(child, None);
         }
     }
 }

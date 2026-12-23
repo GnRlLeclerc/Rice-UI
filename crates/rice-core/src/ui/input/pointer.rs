@@ -37,19 +37,18 @@ impl Pointer {
     /// While a button is held, compositors keep sending moves even outside of the surface,
     /// so leaving means that the release will not come (e.g. the surface was hidden).
     pub fn left(&mut self, tree: &Tree) {
-        if let Some((grab, _)) = self.grab.take() {
-            tree.element(grab).pointer_event(&PointerEvent::Canceled);
-        }
+        self.cancel_grab(tree);
         self.set_hovered(tree, &[]);
     }
 
     /// Pointer pressed: send the event to the topmost element that handles it.
     /// It becomes grabbed. Other buttons are ignored until the release.
     pub fn pressed(&mut self, tree: &Tree, hit_path: &[Hit], position: Point, button: MouseButton) {
-        // Terminate the grab if another button was pressed (likely missed release event)
         if self.grab.is_some_and(|(_, held)| held != button) {
             return;
         }
+        // The same button can't be pressed twice: its release was missed.
+        self.cancel_grab(tree);
         let grab = send(tree, hit_path, |rect| PointerEvent::Pressed {
             position: local(position, rect),
             button,
@@ -77,6 +76,13 @@ impl Pointer {
             dx,
             dy,
         });
+    }
+
+    /// End the grab without a release.
+    fn cancel_grab(&mut self, tree: &Tree) {
+        if let Some((grab, _)) = self.grab.take() {
+            tree.element(grab).pointer_event(&PointerEvent::Canceled);
+        }
     }
 
     /// Set the hovered elements (topmost of the hit path that handle it),

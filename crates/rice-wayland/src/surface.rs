@@ -1,5 +1,5 @@
 use dpi::{LogicalSize, PhysicalSize};
-use rice_core::{LayerConfig, SurfaceId, Ui};
+use rice_core::{Anchor, LayerConfig, SurfaceId, Ui};
 use rice_render::cpu::CpuRenderer;
 use rice_render::kurbo::Affine;
 use smithay_client_toolkit::compositor::FrameCallbackData;
@@ -9,7 +9,7 @@ use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::shell::wlr_layer::LayerSurface;
 use smithay_client_toolkit::shm::slot::{Buffer, SlotPool};
 
-use crate::convert::{rgba_to_bgra, sctk_anchor, sctk_keyboard, sctk_level};
+use crate::convert::{requested_size, rgba_to_bgra, sctk_anchor, sctk_keyboard, sctk_level};
 use crate::state::AppState;
 
 /// The Wayland surface of a UI layer, and its buffers.
@@ -25,7 +25,7 @@ pub(crate) struct Surface {
     /// Integer buffer scale (TODO: fractional scaling).
     scale: i32,
     configured: bool,
-    /// The content changed since the last presented frame.
+    /// The size or scale changed since the last frame (the UI tracks its own changes).
     dirty: bool,
     /// A frame was committed and the compositor hasn't asked for the next one yet.
     frame_pending: bool,
@@ -57,10 +57,13 @@ impl Surface {
         let layer = &self.layer;
         layer.set_layer(sctk_level(config.level));
         layer.set_anchor(sctk_anchor(config.anchor));
-        layer.set_size(config.width.unwrap_or(0), config.height.unwrap_or(0));
+        layer.set_size(
+            requested_size(config.width, config.anchor, Anchor::LEFT | Anchor::RIGHT),
+            requested_size(config.height, config.anchor, Anchor::TOP | Anchor::BOTTOM),
+        );
         let m = config.margins;
         layer.set_margin(m.top, m.right, m.bottom, m.left);
-        layer.set_exclusive_zone(config.exclusive_zone.unwrap_or(0));
+        layer.set_exclusive_zone(config.exclusive_zone);
         layer.set_keyboard_interactivity(sctk_keyboard(config.keyboard));
         layer.commit();
     }
@@ -78,24 +81,20 @@ impl Surface {
     pub fn set_scale(&mut self, scale: i32) {
         if scale != self.scale {
             self.scale = scale;
-            self.layer.wl_surface().set_buffer_scale(scale);
             self.buffer = None;
             self.dirty = true;
         }
     }
 
-    /// Marks the surface dirty, and draws right away if the compositor is ready for a frame.
-    pub fn request_redraw(&mut self, qh: &QueueHandle<AppState>, ui: &mut Ui) {
-        self.dirty = true;
-        if self.configured && !self.frame_pending {
-            self.draw(qh, ui);
-        }
+    /// The compositor is ready for a new frame.
+    pub fn frame_done(&mut self) {
+        self.frame_pending = false;
     }
 
-    /// The compositor is ready for a new frame.
-    pub fn frame_done(&mut self, qh: &QueueHandle<AppState>, ui: &mut Ui) {
-        self.frame_pending = false;
-        if self.dirty {
+    /// Draws the surface if it changed and the compositor is ready for a frame.
+    pub fn draw_if_needed(&mut self, qh: &QueueHandle<AppState>, ui: &mut Ui) {
+        let dirty = self.dirty || ui.needs_redraw(self.id);
+        if dirty && self.configured && !self.frame_pending {
             self.draw(qh, ui);
         }
     }
@@ -131,12 +130,10 @@ impl Surface {
         }
 
         let surface = self.layer.wl_surface();
+        surface.set_buffer_scale(self.scale);
         surface.damage_buffer(0, 0, width, height);
         surface.frame(qh, FrameCallbackData(surface.clone()));
-        if let Err(err) = buffer.attach_to(surface) {
-            eprintln!("rice-wayland: failed to attach a buffer: {err}");
-            return;
-        }
+        (buffer.attach_to(surface)).expect("the compositor doesn't use this buffer");
         self.layer.commit();
         self.buffer = Some(buffer);
         self.dirty = false;

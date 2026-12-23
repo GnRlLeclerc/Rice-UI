@@ -1,4 +1,4 @@
-//! Wayland surface handling. Ties everything together.
+//! A surface of the UI: ties its layer, layout, painting and input together.
 
 use dpi::LogicalSize;
 use rice_render::PaintScene;
@@ -73,11 +73,10 @@ impl Surface {
         self.layout.is_dirty() || self.paint.is_dirty()
     }
 
-    /// Forces a new layout computation and a repaint.
+    /// Forces a new layout computation (always followed by a repaint).
     /// Used after a change that the trackers can't see (e.g. a new element).
     pub fn mark_dirty(&self) {
         self.layout.mark_dirty();
-        self.paint.mark_dirty();
     }
 
     /// Compute the surface layout if needed and then paint it.

@@ -42,7 +42,6 @@ impl App {
             keyboard: None,
             keyboard_focus: None,
             pointer: None,
-            exit: false,
         };
 
         // Receive the initial global state (shm formats, outputs, seats).
@@ -58,7 +57,7 @@ impl App {
     /// Runs the event loop until no surface is left.
     pub fn run(mut self) -> Result<()> {
         self.state.sync();
-        while !self.state.exit {
+        while !self.state.surfaces.is_empty() {
             self.event_loop.dispatch(None, &mut self.state)?;
             self.state.sync();
         }

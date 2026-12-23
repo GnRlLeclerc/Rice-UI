@@ -998,7 +998,6 @@ dependencies = [
  "rice-render",
  "smithay-client-toolkit",
  "thiserror",
- "wayland-client",
 ]
 
 [[package]]

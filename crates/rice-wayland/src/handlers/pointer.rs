@@ -3,8 +3,9 @@ use smithay_client_toolkit::reexports::client::protocol::wl_pointer::WlPointer;
 use smithay_client_toolkit::reexports::client::{Connection, QueueHandle};
 use smithay_client_toolkit::seat::pointer::{PointerEvent, PointerEventKind, PointerHandler};
 
+use crate::convert::mouse_button;
 use crate::state::AppState;
-use rice_core::input::{Event, MouseButton};
+use rice_core::input::Event;
 
 impl PointerHandler for AppState {
     fn pointer_frame(
@@ -22,11 +23,11 @@ impl PointerHandler for AppState {
                 PointerEventKind::Motion { .. } => Event::PointerMoved(position),
                 PointerEventKind::Press { button, .. } => Event::PointerPressed {
                     position,
-                    button: MouseButton::from_evdev(*button),
+                    button: mouse_button(*button),
                 },
                 PointerEventKind::Release { button, .. } => Event::PointerReleased {
                     position,
-                    button: MouseButton::from_evdev(*button),
+                    button: mouse_button(*button),
                 },
                 PointerEventKind::Axis {
                     horizontal,

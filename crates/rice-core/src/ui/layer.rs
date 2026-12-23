@@ -1,6 +1,6 @@
 //! Layer shell surfaces
 
-use crate::reactive::Property;
+use crate::{Callback, Property};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum LayerLevel {
@@ -49,15 +49,19 @@ pub struct Layer {
     pub level: Property<LayerLevel>,
     pub anchor: Property<Anchor>,
     /// Requested logical size.
-    /// `None` lets the compositor decide based on anchored opposite edges.
+    /// `None` stretches between the anchored opposite edges, or picks a default size without them.
     pub width: Property<Option<u32>>,
     pub height: Property<Option<u32>>,
     pub margins: Property<Margins>,
-    pub exclusive_zone: Property<Option<i32>>,
+    /// Space reserved for the layer along its edge, in logical pixels.
+    pub exclusive_zone: Property<i32>,
     pub keyboard: Property<KeyboardMode>,
+    /// The compositor closed the layer (e.g. its screen was unplugged), while still `visible`.
+    /// It comes back the next time that it is shown or changed.
+    pub closed: Callback,
 }
 
-/// A snapshot of a [`Layer`]'s properties for the plaftorm to apply
+/// A snapshot of a [`Layer`]'s properties for the platform to apply
 /// changes that occurred during an event loop iteration.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayerConfig {
@@ -67,7 +71,7 @@ pub struct LayerConfig {
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub margins: Margins,
-    pub exclusive_zone: Option<i32>,
+    pub exclusive_zone: i32,
     pub keyboard: KeyboardMode,
 }
 
@@ -83,6 +87,7 @@ impl Layer {
             margins: Property::default(),
             exclusive_zone: Property::default(),
             keyboard: Property::default(),
+            closed: Callback::default(),
         }
     }
 
@@ -112,7 +117,7 @@ impl Layer {
     }
 
     pub fn exclusive_zone(self, zone: i32) -> Self {
-        self.exclusive_zone.set(Some(zone));
+        self.exclusive_zone.set(zone);
         self
     }
 
