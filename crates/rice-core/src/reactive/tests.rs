@@ -1,4 +1,4 @@
-use super::{Callback, Property, Tracker};
+use super::{Property, Tracker};
 
 #[test]
 fn binding_follows_dependencies() {
@@ -63,15 +63,7 @@ fn binding_loop_panics() {
 }
 
 #[test]
-fn callback() {
-    let clicked: Callback<u32, bool> = Callback::default();
-    assert!(!clicked.call(1));
-    clicked.on(|n| n > 0);
-    assert!(clicked.call(1));
-}
-
-#[test]
-fn panicking_binding_restores_the_current_dependent() {
+fn panicking_binding_ends_the_evaluation() {
     let bad = Property::new(0);
     bad.set_binding(|| panic!("oops"));
     let tracker = Tracker::new();
@@ -79,11 +71,14 @@ fn panicking_binding_restores_the_current_dependent() {
         tracker.track(|| bad.get());
     }));
     assert!(result.is_err());
-    assert!(super::CURRENT.with_borrow(Option::is_none));
+    // Nothing is being evaluated anymore: a plain read must not subscribe anyone.
+    let other = Property::new(0);
+    other.get();
+    assert!(other.subscriber_keys().is_empty());
 }
 
 #[test]
-fn dropped_dependents_are_pruned() {
+fn dropped_subscribers_unsubscribe() {
     let source = Property::new(1);
     for _ in 0..100 {
         let reader = Property::new(0);
@@ -93,6 +88,137 @@ fn dropped_dependents_are_pruned() {
         });
         reader.get();
     }
-    // Only the last reader can still be listed: it was dropped after its registration.
-    assert!(source.dependent_count() <= 1);
+    assert_eq!(source.subscriber_keys().len(), 0);
+}
+
+#[test]
+fn re_evaluations_do_not_duplicate_edges() {
+    let source = Property::new(1);
+    let other = Property::new(0);
+    let reader = Property::new(0);
+    reader.set_binding({
+        let (source, other) = (source.clone(), other.clone());
+        // Reads `source` twice, and re-evaluates without `source` changing.
+        move || source.get() + source.get() + other.get()
+    });
+    for i in 0..100 {
+        other.set(i);
+        reader.get();
+    }
+    assert_eq!(source.subscriber_keys().len(), 1);
+}
+
+#[test]
+fn set_unsubscribes_from_sources() {
+    let source = Property::new(1);
+    let reader = Property::new(0);
+    reader.set_binding({
+        let source = source.clone();
+        move || source.get()
+    });
+    reader.get();
+    reader.set(5);
+    assert_eq!(source.subscriber_keys().len(), 0);
+}
+
+#[test]
+fn unchanged_bindings_stop_propagation() {
+    let a = Property::new(1);
+    let positive = Property::new(false);
+    positive.set_binding({
+        let a = a.clone();
+        move || a.get() > 0
+    });
+    let tracker = Tracker::new();
+    tracker.track(|| positive.get());
+    a.set(2);
+    assert!(!tracker.is_dirty(), "still positive");
+    a.set(-1);
+    assert!(tracker.is_dirty());
+}
+
+#[test]
+fn edges_follow_changing_reads() {
+    let (flag, a, b) = (Property::new(true), Property::new(1), Property::new(2));
+    let pick = Property::new(0);
+    pick.set_binding({
+        let (flag, a, b) = (flag.clone(), a.clone(), b.clone());
+        move || match flag.get() {
+            true => a.get() + b.get(),
+            false => b.get() + b.get() * 10,
+        }
+    });
+    assert_eq!(pick.get(), 3);
+    flag.set(false);
+    assert_eq!(pick.get(), 22);
+    assert_eq!(a.subscriber_keys().len(), 0);
+    assert_eq!(b.subscriber_keys().len(), 1);
+    a.set(100);
+    assert_eq!(pick.get(), 22, "`a` isn't read anymore");
+
+    let reversed = Property::new(0);
+    reversed.set_binding({
+        let (flag, a, b) = (flag.clone(), a.clone(), b.clone());
+        move || {
+            if flag.get() {
+                a.get() - b.get()
+            } else {
+                b.get() - a.get()
+            }
+        }
+    });
+    reversed.get();
+    flag.set(true);
+    reversed.get();
+    assert_eq!(a.subscriber_keys().len(), 1);
+    assert_eq!(b.subscriber_keys().len(), 2);
+}
+
+/// Keys show whether an edge was kept (same key) or created again (new key).
+#[test]
+fn skipping_a_source_keeps_the_other_edges() {
+    let (a, b, c) = (Property::new(1), Property::new(2), Property::new(3));
+    let tracker = Tracker::new();
+    tracker.track(|| (a.get(), b.get(), c.get()));
+    tracker.track(|| (a.get(), c.get()));
+    assert_eq!(a.subscriber_keys(), [0]);
+    assert!(b.subscriber_keys().is_empty());
+    assert_eq!(c.subscriber_keys(), [0]);
+}
+
+#[test]
+fn nested_evaluations_can_share_a_source() {
+    let theme = Property::new(1);
+    let text = Property::new(0);
+    text.set_binding({
+        let theme = theme.clone();
+        move || theme.get() * 10
+    });
+    let tracker = Tracker::new();
+    let paint = || tracker.track(|| (text.get(), theme.get()));
+    assert_eq!(paint(), (10, 1));
+    assert_eq!(theme.subscriber_keys(), [0, 1]);
+    // `text` re-evaluates inside of `paint`, before `paint` reads `theme` itself.
+    theme.set(2);
+    assert_eq!(paint(), (20, 2));
+    assert_eq!(theme.subscriber_keys(), [0, 1]);
+}
+
+/// `text` starts reading `theme` while `paint` has a note on it, which `text` must ignore.
+#[test]
+fn nested_evaluations_ignore_the_notes_of_others() {
+    let (themed, theme) = (Property::new(false), Property::new(1));
+    let text = Property::new(0);
+    text.set_binding({
+        let (themed, theme) = (themed.clone(), theme.clone());
+        move || if themed.get() { theme.get() * 10 } else { 0 }
+    });
+    let tracker = Tracker::new();
+    let paint = || tracker.track(|| (text.get(), theme.get()));
+    assert_eq!(paint(), (0, 1));
+    themed.set(true);
+    assert_eq!(paint(), (10, 1));
+    assert_eq!(theme.subscriber_keys(), [0, 1]);
+    theme.set(2);
+    assert_eq!(paint(), (20, 2));
 }

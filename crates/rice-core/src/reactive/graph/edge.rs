@@ -28,7 +28,7 @@ pub(super) struct Edge {
     /// Whether this edge was read during the current evaluation of the subscriber.
     /// If not, it will get pruned after evaluation.
     pub read: bool,
-    /// Previous note of the source node before this edge was created.
+    /// Previous note of the source node before the evaluation of the current subscriber.
     /// Used to restore the note after evaluation of this current subscriber.
     /// Multiple subscribers may read the same source and set their own temporary
     /// notes on it during a nested evaluation, so they need to restore the previous ones

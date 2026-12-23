@@ -27,7 +27,7 @@ pub(super) enum Status {
     /// Nothing changed
     #[default]
     Clean,
-    /// A source might have changed, recompute the value and check if it changed too.
+    /// A source might have changed, check all sources and mark dirty if one of them did.
     Check,
     /// Must re-evaluate. Possible situation after processing a `Check` status.
     /// Useful when the value did not change because of changing sources,
