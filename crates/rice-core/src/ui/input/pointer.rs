@@ -11,8 +11,9 @@ use crate::ui::tree::{Hit, Tree};
 pub struct Pointer {
     /// Nodes under the pointer from the root down (bottom layer to up).
     hovered: Vec<NodeId>,
-    /// Node that handled the last press (is sent every move event until release)
-    grab: Option<NodeId>,
+    /// Node that handled the last press and the button that was pressed.
+    /// It is sent every move event until this button is released.
+    grab: Option<(NodeId, MouseButton)>,
 }
 
 impl Pointer {
@@ -22,7 +23,7 @@ impl Pointer {
         self.set_hovered(tree, hit_path);
         let event = |rect| PointerEvent::Moved(local(position, rect));
         match self.grab {
-            Some(grab) => {
+            Some((grab, _)) => {
                 let rect = tree.absolute_rect(grab);
                 tree.element(grab).pointer_event(&event(rect));
             }
@@ -38,18 +39,23 @@ impl Pointer {
     }
 
     /// Pointer pressed: send the event to the topmost element that handles it.
-    /// It becomes grabbed.
+    /// It becomes grabbed. Other buttons are ignored until the release.
     pub fn pressed(&mut self, tree: &Tree, hit_path: &[Hit], position: Point, button: MouseButton) {
-        self.grab = send(tree, hit_path, |rect| PointerEvent::Pressed {
+        // Terminate the grab if another button was pressed (likely missed release event)
+        if self.grab.is_some_and(|(_, held)| held != button) {
+            return;
+        }
+        let grab = send(tree, hit_path, |rect| PointerEvent::Pressed {
             position: local(position, rect),
             button,
         });
+        self.grab = grab.map(|id| (id, button));
     }
 
     /// Pointer released: clear the grab and send the release event to the previously grabbed
     /// element.
     pub fn released(&mut self, tree: &Tree, position: Point, button: MouseButton) {
-        if let Some(grab) = self.grab.take() {
+        if let Some((grab, _)) = self.grab.take_if(|(_, held)| *held == button) {
             let rect = tree.absolute_rect(grab);
             tree.element(grab).pointer_event(&PointerEvent::Released {
                 position: local(position, rect),
