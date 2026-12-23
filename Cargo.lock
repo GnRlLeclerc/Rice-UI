@@ -966,10 +966,6 @@ name = "rice-macros"
 version = "0.1.0"
 
 [[package]]
-name = "rice-preview"
-version = "0.1.0"
-
-[[package]]
 name = "rice-render"
 version = "0.1.0"
 dependencies = [

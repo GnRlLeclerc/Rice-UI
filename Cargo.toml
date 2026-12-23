@@ -10,7 +10,6 @@ members = [
   "crates/rice-macros",
   "crates/rice-render",
   "crates/rice-wayland",
-  "tools/rice-preview",
 ]
 
 [dependencies]
