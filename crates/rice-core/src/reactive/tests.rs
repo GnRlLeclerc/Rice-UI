@@ -135,6 +135,9 @@ fn unchanged_bindings_stop_propagation() {
     assert!(!tracker.is_dirty(), "still positive");
     a.set(-1);
     assert!(tracker.is_dirty());
+    tracker.track(|| positive.get());
+    a.set(-2);
+    assert!(!tracker.is_dirty(), "still negative");
 }
 
 #[test]
