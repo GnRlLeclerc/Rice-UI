@@ -12,26 +12,19 @@ pub struct TextContext {
     pub layouts: LayoutContext<()>,
 }
 
-/// A single-style text request.
-pub struct TextStyle {
-    pub size: f32,
-    pub max_width: Option<f32>,
-}
-
 impl TextContext {
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Lays out `text` in physical pixels (`scale` is the surface scale factor).
-    pub fn layout(&mut self, text: &str, style: &TextStyle, scale: f32) -> Layout<()> {
+    /// The caller must then break it into lines, with [`Layout::break_all_lines`].
+    pub fn layout(&mut self, text: &str, size: f32, scale: f32) -> Layout<()> {
         let mut builder = self
             .layouts
             .ranged_builder(&mut self.fonts, text, scale, true);
-        builder.push_default(StyleProperty::FontSize(style.size));
-        let mut layout = builder.build(text);
-        layout.break_all_lines(style.max_width.map(|w| w * scale));
-        layout
+        builder.push_default(StyleProperty::FontSize(size));
+        builder.build(text)
     }
 }
 

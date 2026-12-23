@@ -1,71 +1,21 @@
 use dpi::{LogicalSize, PhysicalSize};
-use rice_render::cpu::{CpuPainter, CpuRenderer};
-use rice_render::text::TextContext;
+use rice_core::{LayerConfig, SurfaceId, Ui};
+use rice_render::cpu::CpuRenderer;
+use rice_render::kurbo::Affine;
 use smithay_client_toolkit::compositor::FrameCallbackData;
 use smithay_client_toolkit::reexports::client::QueueHandle;
 use smithay_client_toolkit::reexports::client::protocol::{wl_shm, wl_surface::WlSurface};
 use smithay_client_toolkit::shell::WaylandSurface;
-use smithay_client_toolkit::shell::wlr_layer::{
-    Anchor, KeyboardInteractivity, Layer, LayerSurface,
-};
+use smithay_client_toolkit::shell::wlr_layer::LayerSurface;
 use smithay_client_toolkit::shm::slot::{Buffer, SlotPool};
 
-use crate::event::Event;
+use crate::convert::{rgba_to_bgra, sctk_anchor, sctk_keyboard, sctk_level};
 use crate::state::AppState;
 
-/// Content displayed by a surface
-pub trait SurfaceContent {
-    /// Draws the content. Works with physical pixels.
-    fn paint(&mut self, frame: &mut Frame<'_>);
-
-    /// Handles an input event. Returns `true` if the surface must be redrawn.
-    fn event(&mut self, event: &Event) -> bool {
-        let _ = event;
-        false
-    }
-}
-
-/// Everything needed to draw one frame.
-pub struct Frame<'a> {
-    pub painter: &'a mut CpuPainter,
-    pub text: &'a mut TextContext,
-    pub size: LogicalSize<f64>,
-    /// Logical → physical pixel ratio.
-    pub scale: f64,
-}
-
-/// Layer shell surface configuration.
-pub struct LayerSurfaceOptions {
-    pub namespace: String,
-    pub layer: Layer,
-    pub anchor: Anchor,
-    /// (top, right, bottom, left), in logical pixels.
-    pub margin: (i32, i32, i32, i32),
-    pub exclusive_zone: Option<i32>,
-    pub keyboard_interactivity: KeyboardInteractivity,
-    /// Desired logical size.
-    /// `None` lets the compositor decide based on anchoring both opposite edges.
-    pub size: (Option<u32>, Option<u32>),
-}
-
-impl Default for LayerSurfaceOptions {
-    fn default() -> Self {
-        Self {
-            namespace: "rice-ui".into(),
-            layer: Layer::Top,
-            anchor: Anchor::empty(),
-            margin: (0, 0, 0, 0),
-            exclusive_zone: None,
-            keyboard_interactivity: KeyboardInteractivity::None,
-            size: (Some(256), Some(256)),
-        }
-    }
-}
-
-/// Layer surface, buffers and content.
+/// The Wayland surface of a UI layer, and its buffers.
 pub(crate) struct Surface {
-    pub layer: LayerSurface,
-    pub content: Box<dyn SurfaceContent>,
+    pub id: SurfaceId,
+    layer: LayerSurface,
     renderer: CpuRenderer,
     pool: SlotPool,
     buffer: Option<Buffer>,
@@ -82,15 +32,10 @@ pub(crate) struct Surface {
 }
 
 impl Surface {
-    pub fn new(
-        layer: LayerSurface,
-        content: Box<dyn SurfaceContent>,
-        pool: SlotPool,
-        format: wl_shm::Format,
-    ) -> Self {
+    pub fn new(id: SurfaceId, layer: LayerSurface, pool: SlotPool, format: wl_shm::Format) -> Self {
         Self {
+            id,
             layer,
-            content,
             renderer: CpuRenderer::new(PhysicalSize::new(1, 1)),
             pool,
             buffer: None,
@@ -105,6 +50,19 @@ impl Surface {
 
     pub fn wl_surface(&self) -> &WlSurface {
         self.layer.wl_surface()
+    }
+
+    /// Sends the layer properties to the compositor.
+    pub fn apply(&self, config: &LayerConfig) {
+        let layer = &self.layer;
+        layer.set_layer(sctk_level(config.level));
+        layer.set_anchor(sctk_anchor(config.anchor));
+        layer.set_size(config.width.unwrap_or(0), config.height.unwrap_or(0));
+        let m = config.margins;
+        layer.set_margin(m.top, m.right, m.bottom, m.left);
+        layer.set_exclusive_zone(config.exclusive_zone.unwrap_or(0));
+        layer.set_keyboard_interactivity(sctk_keyboard(config.keyboard));
+        layer.commit();
     }
 
     /// Applies a new size from the compositor.
@@ -127,22 +85,22 @@ impl Surface {
     }
 
     /// Marks the surface dirty, and draws right away if the compositor is ready for a frame.
-    pub fn request_redraw(&mut self, qh: &QueueHandle<AppState>, text: &mut TextContext) {
+    pub fn request_redraw(&mut self, qh: &QueueHandle<AppState>, ui: &mut Ui) {
         self.dirty = true;
         if self.configured && !self.frame_pending {
-            self.draw(qh, text);
+            self.draw(qh, ui);
         }
     }
 
     /// The compositor is ready for a new frame.
-    pub fn frame_done(&mut self, qh: &QueueHandle<AppState>, text: &mut TextContext) {
+    pub fn frame_done(&mut self, qh: &QueueHandle<AppState>, ui: &mut Ui) {
         self.frame_pending = false;
         if self.dirty {
-            self.draw(qh, text);
+            self.draw(qh, ui);
         }
     }
 
-    fn draw(&mut self, qh: &QueueHandle<AppState>, text: &mut TextContext) {
+    fn draw(&mut self, qh: &QueueHandle<AppState>, ui: &mut Ui) {
         let scale = self.scale as f64;
         let size: PhysicalSize<u32> = self.size.to_physical(scale);
         if size.width == 0 || size.height == 0 {
@@ -164,17 +122,10 @@ impl Surface {
         };
         let canvas = self.pool.canvas(&buffer).expect("buffer was just checked");
 
+        let scene = ui.render(self.id, self.size.cast(), scale);
         self.renderer.resize(size);
-        let content = &mut self.content;
-        let logical_size = self.size.cast();
-        self.renderer.render(canvas, |painter| {
-            content.paint(&mut Frame {
-                painter,
-                text,
-                size: logical_size,
-                scale,
-            });
-        });
+        self.renderer
+            .render(canvas, |painter| scene.replay(painter, Affine::IDENTITY));
         if self.format == wl_shm::Format::Argb8888 {
             rgba_to_bgra(canvas);
         }
@@ -190,19 +141,5 @@ impl Surface {
         self.buffer = Some(buffer);
         self.dirty = false;
         self.frame_pending = true;
-    }
-}
-
-/// Picks the shm format matching the renderer's RGBA byte order
-pub(crate) fn pick_format(available: &[wl_shm::Format]) -> wl_shm::Format {
-    match available.contains(&wl_shm::Format::Abgr8888) {
-        true => wl_shm::Format::Abgr8888,
-        false => wl_shm::Format::Argb8888,
-    }
-}
-
-fn rgba_to_bgra(pixels: &mut [u8]) {
-    for pixel in pixels.as_chunks_mut::<4>().0 {
-        pixel.swap(0, 2);
     }
 }

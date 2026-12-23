@@ -6,24 +6,25 @@ use smithay_client_toolkit::seat::keyboard::{
     KeyEvent, KeyboardHandler, Keysym, Modifiers, RawModifiers,
 };
 
-use crate::event::{Event, Key};
 use crate::state::AppState;
+use rice_core::input::{Event, KeyState};
 
 /// Sends a key event to the surface that has keyboard focus.
-fn send_key(state: &mut AppState, event: KeyEvent, to_event: impl FnOnce(Key) -> Event) {
+fn send_key(state: &mut AppState, event: KeyEvent, key_state: KeyState) {
     let Some(focus) = state.keyboard_focus.clone() else {
         return;
     };
-    let key = Key {
+    let key = rice_core::input::KeyEvent {
         keysym: event.keysym,
         text: event.utf8.filter(|s| !s.is_empty()),
+        state: key_state,
     };
-    state.send_event(&focus, to_event(key));
+    state.send_event(&focus, Event::Key(key));
 }
 
 /// Key repeat callback, registered when the keyboard is created.
 pub(super) fn on_repeat(state: &mut AppState, _: &WlKeyboard, event: KeyEvent) {
-    send_key(state, event, Event::KeyRepeated);
+    send_key(state, event, KeyState::Repeated);
 }
 
 impl KeyboardHandler for AppState {
@@ -61,7 +62,7 @@ impl KeyboardHandler for AppState {
         _: u32,
         event: KeyEvent,
     ) {
-        send_key(self, event, Event::KeyPressed);
+        send_key(self, event, KeyState::Pressed);
     }
 
     fn repeat_key(
@@ -84,7 +85,7 @@ impl KeyboardHandler for AppState {
         _: u32,
         event: KeyEvent,
     ) {
-        send_key(self, event, Event::KeyReleased);
+        send_key(self, event, KeyState::Released);
     }
 
     fn update_modifiers(

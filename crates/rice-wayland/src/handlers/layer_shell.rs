@@ -5,14 +5,14 @@ use smithay_client_toolkit::shell::wlr_layer::{
     LayerShellHandler, LayerSurface, LayerSurfaceConfigure,
 };
 
-use crate::state::AppState;
+use crate::state::{AppState, find_surface};
 
 /// Size used when the compositor lets us pick one but we didn't ask for any.
 const FALLBACK_SIZE: LogicalSize<u32> = LogicalSize::new(256, 256);
 
 impl LayerShellHandler for AppState {
     fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface) {
-        self.remove_surface(layer.wl_surface());
+        self.surface_closed(layer.wl_surface());
     }
 
     fn configure(
@@ -23,8 +23,7 @@ impl LayerShellHandler for AppState {
         configure: LayerSurfaceConfigure,
         _: u32,
     ) {
-        let wl_surface = layer.wl_surface();
-        let Some(surface) = self.surface_mut(wl_surface) else {
+        let Some(surface) = find_surface(&mut self.surfaces, layer.wl_surface()) else {
             return;
         };
         // A 0 dimension means "pick your own size".
@@ -34,6 +33,6 @@ impl LayerShellHandler for AppState {
             if h > 0 { h } else { FALLBACK_SIZE.height },
         );
         surface.configure(size);
-        self.redraw(wl_surface);
+        surface.request_redraw(&self.qh, &mut self.ui);
     }
 }

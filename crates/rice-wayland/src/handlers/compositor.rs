@@ -2,7 +2,7 @@ use smithay_client_toolkit::compositor::CompositorHandler;
 use smithay_client_toolkit::reexports::client::protocol::{wl_output, wl_surface::WlSurface};
 use smithay_client_toolkit::reexports::client::{Connection, QueueHandle};
 
-use crate::state::AppState;
+use crate::state::{AppState, find_surface};
 
 impl CompositorHandler for AppState {
     fn scale_factor_changed(
@@ -12,9 +12,9 @@ impl CompositorHandler for AppState {
         wl_surface: &WlSurface,
         new_factor: i32,
     ) {
-        if let Some(surface) = self.surface_mut(wl_surface) {
+        if let Some(surface) = find_surface(&mut self.surfaces, wl_surface) {
             surface.set_scale(new_factor);
-            self.redraw(wl_surface);
+            surface.request_redraw(&self.qh, &mut self.ui);
         }
     }
 
@@ -28,14 +28,9 @@ impl CompositorHandler for AppState {
     }
 
     fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, wl_surface: &WlSurface, _: u32) {
-        let Some(surface) = self
-            .surfaces
-            .iter_mut()
-            .find(|s| s.wl_surface() == wl_surface)
-        else {
-            return;
-        };
-        surface.frame_done(&self.qh, &mut self.text);
+        if let Some(surface) = find_surface(&mut self.surfaces, wl_surface) {
+            surface.frame_done(&self.qh, &mut self.ui);
+        }
     }
 
     fn surface_enter(

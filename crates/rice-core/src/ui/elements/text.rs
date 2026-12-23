@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use rice_render::kurbo::Rect;
 use rice_render::parley::Layout;
 use rice_render::peniko::Color;
-use rice_render::text::{TextContext, TextStyle, draw_layout};
+use rice_render::text::{TextContext, draw_layout};
 use taffy::{AvailableSpace, Size};
 
 use crate::{Element, MeasureContext, PaintContext, Property, SharedString};
@@ -64,11 +64,7 @@ impl Text {
         };
         let mut cache = self.cache.borrow_mut();
         if cache.as_ref().is_none_or(|cached| cached.key != key) {
-            let style = TextStyle {
-                size: key.size,
-                max_width: None,
-            };
-            let layout = text_context.layout(&key.text, &style, scale as f32);
+            let layout = text_context.layout(&key.text, key.size, scale as f32);
             *cache = Some(CachedLayout { key, layout });
         }
         let layout = &mut cache.as_mut().expect("just filled").layout;
