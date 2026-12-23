@@ -1,106 +1,194 @@
-//! Top bar with a clickable button: layer shell + CPU rendering + text + input.
+//! A top bar whose button toggles a second layer: a panel that grabs the keyboard,
+//! shows what you type and closes with Escape.
 //!
 //! Run with `cargo run --example bar`.
 
-use rice_ui::render::kurbo::{Affine, Point, Rect, RoundedRect, Vec2};
-use rice_ui::render::peniko::{Color, Fill};
-use rice_ui::render::text::{TextStyle, draw_layout};
-use rice_ui::render::{PaintScene, anyrender::AntiAliasing};
-use rice_ui::wayland::{
-    Anchor, App, Event, Frame, LayerSurfaceOptions, MouseButton, SurfaceContent,
-};
+use rice_ui::elements::{FocusScope, Item, MouseArea, Rectangle, Text};
+use rice_ui::input::{KeyEvent, Keysym};
+use rice_ui::render::peniko::Color;
+use rice_ui::taffy::prelude::*;
+use rice_ui::wayland::App;
+use rice_ui::{Anchor, KeyboardMode, Layer, LayerLevel, Margins, Property, SharedString, Ui};
 
-const HEIGHT: u32 = 32;
-const BACKGROUND: Color = Color::from_rgba8(0x1e, 0x1e, 0x2e, 0xee);
-const BUTTON: Color = Color::from_rgb8(0x31, 0x32, 0x44);
-const BUTTON_HOVERED: Color = Color::from_rgb8(0x45, 0x47, 0x5a);
+const BAR_HEIGHT: u32 = 32;
+const BASE: Color = Color::from_rgba8(0x1e, 0x1e, 0x2e, 0xee);
+const SURFACE0: Color = Color::from_rgb8(0x31, 0x32, 0x44);
+const SURFACE1: Color = Color::from_rgb8(0x45, 0x47, 0x5a);
+const ACCENT: Color = Color::from_rgb8(0x89, 0xb4, 0xfa);
 const TEXT: Color = Color::from_rgb8(0xcd, 0xd6, 0xf4);
+const SUBTEXT: Color = Color::from_rgb8(0xa6, 0xad, 0xc8);
 
-#[derive(Default)]
-struct Bar {
-    clicks: u32,
-    hovered: bool,
-    /// Button area in logical pixels, computed at paint time (no layout engine yet).
-    button: Rect,
-}
+fn main() -> Result<(), rice_ui::wayland::Error> {
+    let mut ui = Ui::new();
+    let panel_open = Property::new(false);
+    let clicks = Property::new(0u32);
 
-impl Bar {
-    fn set_hovered(&mut self, position: Option<Point>) -> bool {
-        let hovered = position.is_some_and(|p| self.button.contains(p));
-        std::mem::replace(&mut self.hovered, hovered) != hovered
-    }
-}
+    // --- Bar ---
 
-impl SurfaceContent for Bar {
-    fn paint(&mut self, frame: &mut Frame<'_>) {
-        let scale = frame.scale;
-        let to_physical = Affine::scale(scale);
-        let painter = &mut *frame.painter;
-
-        let background = Rect::new(0.0, 0.0, frame.size.width, frame.size.height);
-        painter.fill(
-            Fill::NonZero,
-            to_physical,
-            BACKGROUND,
-            None,
-            &background,
-            AntiAliasing::Enabled,
-        );
-
-        self.button = Rect::new(8.0, 4.0, 168.0, frame.size.height - 4.0);
-        let color = if self.hovered { BUTTON_HOVERED } else { BUTTON };
-        let shape = RoundedRect::from_rect(self.button, 6.0);
-        painter.fill(
-            Fill::NonZero,
-            to_physical,
-            color,
-            None,
-            &shape,
-            AntiAliasing::Enabled,
-        );
-
-        let style = TextStyle {
-            size: 14.0,
-            color: TEXT,
-            max_width: None,
-        };
-        let label = format!("rice-ui · clicks: {}", self.clicks);
-        let layout = frame.text.layout(&label, &style, scale as f32);
-        // The layout is in physical pixels: center it in the (scaled) button.
-        let origin = Vec2::new(
-            self.button.center().x * scale - layout.width() as f64 / 2.0,
-            self.button.center().y * scale - layout.height() as f64 / 2.0,
-        );
-        draw_layout(painter, &layout, origin);
-    }
-
-    fn event(&mut self, event: &Event) -> bool {
-        match *event {
-            Event::PointerEntered(p) | Event::PointerMoved(p) => self.set_hovered(Some(p)),
-            Event::PointerLeft => self.set_hovered(None),
-            Event::PointerPressed {
-                position,
-                button: MouseButton::Left,
-            } if self.button.contains(position) => {
-                self.clicks += 1;
-                true
-            }
-            _ => false,
-        }
-    }
-}
-
-fn main() -> rice_ui::wayland::Result<()> {
-    let mut app = App::new()?;
-    app.add_layer_surface(
-        LayerSurfaceOptions {
-            namespace: "rice-bar".into(),
-            anchor: Anchor::TOP | Anchor::LEFT | Anchor::RIGHT,
-            size: (None, Some(HEIGHT)),
-            exclusive_zone: Some(HEIGHT as i32),
+    let bar = ui.add_layer(
+        Layer::new("rice-bar")
+            .anchor(Anchor::TOP | Anchor::LEFT | Anchor::RIGHT)
+            .size(None, Some(BAR_HEIGHT))
+            .exclusive_zone(BAR_HEIGHT as i32),
+        Rectangle::new().color(BASE),
+        Style {
+            align_items: AlignItems::CENTER,
+            padding: length(4.0),
+            gap: length(8.0),
             ..Default::default()
         },
-        Bar::default(),
-    )?;
-    app.run()
+    );
+
+    let button = MouseArea::new();
+    let hovered = button.hovered.clone();
+    button.clicked.on({
+        let (clicks, open) = (clicks.clone(), panel_open.clone());
+        move |_| {
+            clicks.set(clicks.get() + 1);
+            open.set(!open.get());
+        }
+    });
+    let button = ui.append(
+        bar.root(),
+        button,
+        Style {
+            size: Size {
+                width: auto(),
+                height: percent(1.0),
+            },
+            ..Default::default()
+        },
+    );
+
+    let background = Rectangle::new().radius(6.0);
+    background.color.set_binding({
+        let (hovered, open) = (hovered.clone(), panel_open.clone());
+        move || match (open.get(), hovered.get()) {
+            (true, _) => ACCENT,
+            (false, true) => SURFACE1,
+            (false, false) => SURFACE0,
+        }
+    });
+    let background = ui.append(
+        button,
+        background,
+        Style {
+            flex_grow: 1.0,
+            align_items: AlignItems::CENTER,
+            padding: Rect {
+                left: length(12.0),
+                right: length(12.0),
+                top: zero(),
+                bottom: zero(),
+            },
+            ..Default::default()
+        },
+    );
+
+    let label = Text::new("");
+    label.text.set_binding({
+        let clicks = clicks.clone();
+        move || format!("rice-ui · clicks: {}", clicks.get()).into()
+    });
+    label.color.set_binding({
+        let open = panel_open.clone();
+        move || if open.get() { BASE } else { TEXT }
+    });
+    ui.append(background, label, Style::default());
+
+    // Spacer, then a status on the right.
+    let spacer = Style {
+        flex_grow: 1.0,
+        ..Default::default()
+    };
+    ui.append(bar.root(), Item, spacer);
+    let status = Text::new("").color(SUBTEXT);
+    status.text.set_binding({
+        let open = panel_open.clone();
+        move || {
+            if open.get() {
+                "panel open"
+            } else {
+                "panel closed"
+            }
+            .into()
+        }
+    });
+    ui.append(bar.root(), status, Style::default());
+
+    // --- Panel: a second layer, created and destroyed with `panel_open` ---
+
+    let layer = Layer::new("rice-panel")
+        .level(LayerLevel::Overlay)
+        .anchor(Anchor::TOP | Anchor::LEFT)
+        .size(Some(320), Some(140))
+        .margins(Margins {
+            top: 4,
+            left: 8,
+            ..Default::default()
+        })
+        .keyboard(KeyboardMode::Exclusive);
+    layer.visible.set_binding({
+        let open = panel_open.clone();
+        move || open.get()
+    });
+    let panel = ui.add_layer(
+        layer,
+        Rectangle::new()
+            .color(BASE)
+            .radius(10.0)
+            .border(1.0, SURFACE1),
+        Style {
+            padding: length(16.0),
+            ..Default::default()
+        },
+    );
+
+    let typed = Property::new(SharedString::default());
+    let keys = FocusScope::new();
+    keys.key_pressed.on({
+        let (open, typed) = (panel_open.clone(), typed.clone());
+        move |key: KeyEvent| on_key(&key, &open, &typed)
+    });
+    let keys = ui.append(
+        panel.root(),
+        keys,
+        Style {
+            flex_direction: FlexDirection::Column,
+            flex_grow: 1.0,
+            gap: length(8.0),
+            ..Default::default()
+        },
+    );
+    ui.append(
+        keys,
+        Text::new("Panel").size(18.0).color(TEXT),
+        Style::default(),
+    );
+    let input = Text::new("").color(SUBTEXT);
+    input.text.set_binding(move || match typed.get() {
+        text if text.is_empty() => "Type something, Escape to close.".into(),
+        text => text,
+    });
+    ui.append(keys, input, Style::default());
+
+    App::new(ui)?.run()
+}
+
+fn on_key(key: &KeyEvent, open: &Property<bool>, typed: &Property<SharedString>) -> bool {
+    match key.keysym {
+        Keysym::Escape => open.set(false),
+        Keysym::BackSpace => {
+            let mut text = typed.get().to_string();
+            text.pop();
+            typed.set(text.into());
+        }
+        _ => match &key.text {
+            Some(text) if !text.chars().any(char::is_control) => {
+                typed.set(format!("{}{text}", typed.get()).into())
+            }
+            _ => return false,
+        },
+    }
+    true
 }
