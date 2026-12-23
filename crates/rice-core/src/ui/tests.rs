@@ -1,0 +1,199 @@
+use dpi::LogicalSize;
+use rice_render::kurbo::Point;
+use taffy::prelude::*;
+
+use crate::elements::{FocusScope, Item, MouseArea, Text};
+use crate::input::{Event, KeyEvent, KeyState, Keysym, MouseButton};
+use crate::{Layer, Property, Ui};
+
+fn fixed(width: f32, height: f32) -> Style {
+    Style {
+        size: Size {
+            width: length(width),
+            height: length(height),
+        },
+        ..Default::default()
+    }
+}
+
+fn press(ui: &mut Ui, surface: crate::SurfaceId, x: f64, y: f64) {
+    let event = Event::PointerPressed {
+        position: Point::new(x, y),
+        button: MouseButton::Left,
+    };
+    ui.handle_event(surface, event);
+}
+
+fn release(ui: &mut Ui, surface: crate::SurfaceId, x: f64, y: f64) {
+    let event = Event::PointerReleased {
+        position: Point::new(x, y),
+        button: MouseButton::Left,
+    };
+    ui.handle_event(surface, event);
+}
+
+#[test]
+fn pointer_routing() {
+    let mut ui = Ui::new();
+    let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
+    let area = MouseArea::new();
+    let (hovered, clicks) = (area.hovered.clone(), Property::new(0));
+    area.clicked.on({
+        let clicks = clicks.clone();
+        move |_| clicks.set(clicks.get() + 1)
+    });
+    // Second child of a row: its x is offset by the first one.
+    ui.append(surface.root(), Item, fixed(20.0, 20.0));
+    ui.append(surface.root(), area, fixed(50.0, 20.0));
+    ui.render(surface, LogicalSize::new(100.0, 100.0), 1.0);
+
+    ui.handle_event(surface, Event::PointerMoved(Point::new(10.0, 10.0)));
+    assert!(!hovered.get(), "over the first child");
+    ui.handle_event(surface, Event::PointerMoved(Point::new(30.0, 10.0)));
+    assert!(hovered.get());
+
+    press(&mut ui, surface, 30.0, 10.0);
+    release(&mut ui, surface, 30.0, 10.0);
+    assert_eq!(clicks.get(), 1);
+
+    // Released outside: not a click.
+    press(&mut ui, surface, 30.0, 10.0);
+    release(&mut ui, surface, 90.0, 90.0);
+    assert_eq!(clicks.get(), 1);
+
+    ui.handle_event(surface, Event::PointerLeft);
+    assert!(!hovered.get());
+}
+
+/// The element keeps the grab until the button that started it is released.
+#[test]
+fn other_buttons_do_not_end_the_grab() {
+    let mut ui = Ui::new();
+    let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
+    let area = MouseArea::new();
+    let (pressed, clicks) = (area.pressed.clone(), Property::new(Vec::new()));
+    area.clicked.on({
+        let clicks = clicks.clone();
+        move |button| clicks.set([clicks.get(), vec![button]].concat())
+    });
+    ui.append(surface.root(), area, fixed(50.0, 20.0));
+    ui.render(surface, LogicalSize::new(100.0, 100.0), 1.0);
+
+    // The right button is clicked over the element, then outside of it.
+    for x in [10.0, 90.0] {
+        clicks.set(Vec::new());
+        press(&mut ui, surface, 10.0, 10.0);
+        let (position, button) = (Point::new(x, 10.0), MouseButton::Right);
+        ui.handle_event(surface, Event::PointerPressed { position, button });
+        ui.handle_event(surface, Event::PointerReleased { position, button });
+        assert!(pressed.get(), "still held by the left button");
+        release(&mut ui, surface, 10.0, 10.0);
+        assert!(!pressed.get());
+        assert_eq!(clicks.get(), [MouseButton::Left]);
+    }
+}
+
+/// The release can be missed, e.g. if the surface is hidden while the button is held.
+#[test]
+fn pressing_again_after_a_missed_release() {
+    let mut ui = Ui::new();
+    let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
+    let (a, b) = (MouseArea::new(), MouseArea::new());
+    let pressed = b.pressed.clone();
+    ui.append(surface.root(), a, fixed(50.0, 20.0));
+    ui.append(surface.root(), b, fixed(50.0, 20.0));
+    ui.render(surface, LogicalSize::new(100.0, 100.0), 1.0);
+    press(&mut ui, surface, 10.0, 10.0);
+    press(&mut ui, surface, 60.0, 10.0);
+    assert!(pressed.get());
+}
+
+#[test]
+fn keys_go_to_the_focused_scope() {
+    let mut ui = Ui::new();
+    let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
+    let scope = FocusScope::new();
+    let (focused, last_key) = (scope.focused.clone(), Property::new(None));
+    scope.key_pressed.on({
+        let last_key = last_key.clone();
+        move |key: KeyEvent| {
+            last_key.set(Some(key.keysym));
+            true
+        }
+    });
+    ui.append(surface.root(), scope, fixed(50.0, 50.0));
+    ui.render(surface, LogicalSize::new(100.0, 100.0), 1.0);
+
+    ui.handle_event(surface, Event::KeyboardEntered);
+    assert!(focused.get(), "the first focusable element gets the focus");
+
+    let key = KeyEvent {
+        keysym: Keysym::Escape,
+        text: None,
+        state: KeyState::Pressed,
+    };
+    ui.handle_event(surface, Event::Key(key));
+    assert_eq!(last_key.get(), Some(Keysym::Escape));
+}
+
+#[test]
+fn redraw_tracking() {
+    let mut ui = Ui::new();
+    let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
+    let text = Text::new("hello");
+    let content = text.text.clone();
+    ui.append(surface.root(), text, Style::default());
+
+    assert!(ui.needs_redraw(surface));
+    ui.render(surface, LogicalSize::new(100.0, 100.0), 1.0);
+    assert!(!ui.needs_redraw(surface));
+    content.set("world".into());
+    assert!(ui.needs_redraw(surface));
+}
+
+#[test]
+fn layer_config_changes() {
+    let mut ui = Ui::new();
+    let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
+    assert!(ui.layer_config_if_dirty(surface).is_some(), "first call");
+    assert!(
+        ui.layer_config_if_dirty(surface).is_none(),
+        "nothing changed"
+    );
+    ui.layer(surface).visible.set(false);
+    let config = ui
+        .layer_config_if_dirty(surface)
+        .expect("visibility changed");
+    assert!(!config.visible);
+}
+
+#[test]
+fn append_only_dirties_its_surface() {
+    let mut ui = Ui::new();
+    let a = ui.add_layer(Layer::new("a"), Item, Style::default());
+    let b = ui.add_layer(Layer::new("b"), Item, Style::default());
+    ui.render(a, LogicalSize::new(100.0, 100.0), 1.0);
+    ui.render(b, LogicalSize::new(100.0, 100.0), 1.0);
+
+    let child = ui.append(a.root(), Item, Style::default());
+    ui.append(child, Item, Style::default());
+    assert!(ui.needs_redraw(a));
+    assert!(!ui.needs_redraw(b));
+}
+
+#[test]
+fn changed_texts_are_measured_again() {
+    let mut ui = Ui::new();
+    let layer = ui.add_layer(Layer::new("test"), Item, Style::default());
+    let text = Text::new("");
+    let content = text.text.clone();
+    let node = ui.append(layer.root(), text, Style::default());
+    let mut width = 0.0;
+    for longer in ["a", "a longer text", "an even longer text"] {
+        content.set(longer.into());
+        assert!(ui.needs_redraw(layer));
+        ui.render(layer, LogicalSize::new(500.0, 100.0), 1.0);
+        let previous = std::mem::replace(&mut width, ui.tree.absolute_rect(node).width());
+        assert!(width > previous, "{longer:?}: {previous} -> {width}");
+    }
+}

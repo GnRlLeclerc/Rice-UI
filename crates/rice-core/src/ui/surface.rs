@@ -1,17 +1,21 @@
 //! Wayland surface handling. Ties everything together.
 
 use dpi::LogicalSize;
+use rice_render::PaintScene;
 use rice_render::anyrender::Scene;
+use rice_render::kurbo::Point;
+use rice_render::text::TextContext;
 use taffy::NodeId;
 
+use super::elements::PaintContext;
 use super::input::{Event, keyboard::Keyboard, pointer::Pointer};
-use super::layer::Layer;
+use super::layer::{Layer, LayerConfig};
 use super::tree::Tree;
 use crate::Tracker;
 
 /// Surface identifier (wraps the root node id)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct SurfaceId(pub(super) NodeId);
+pub struct SurfaceId(NodeId);
 
 impl SurfaceId {
     pub fn root(self) -> NodeId {
@@ -22,24 +26,84 @@ impl SurfaceId {
 /// Layer shell surface handling.
 pub(super) struct Surface {
     /// Root element
-    pub root: NodeId,
+    root: NodeId,
     /// Layer configuration
     pub layer: Layer,
     /// Dirty when the layer properties changed.
-    pub config: Tracker,
+    config: Tracker,
     /// Dirty when a style or a measured element changed.
-    pub layout: Tracker,
+    layout: Tracker,
     /// Dirty when something painted changed.
-    pub paint: Tracker,
+    paint: Tracker,
     /// Size and scale of the last layout.
-    pub size: LogicalSize<f64>,
-    pub scale: f64,
-    pub scene: Scene,
-    pub pointer: Pointer,
-    pub keyboard: Keyboard,
+    size: LogicalSize<f64>,
+    scale: f64,
+    scene: Scene,
+    pointer: Pointer,
+    keyboard: Keyboard,
 }
 
 impl Surface {
+    pub fn new(root: NodeId, layer: Layer) -> Self {
+        Self {
+            root,
+            layer,
+            config: Tracker::new(),
+            layout: Tracker::new(),
+            paint: Tracker::new(),
+            size: LogicalSize::new(0.0, 0.0),
+            scale: 1.0,
+            scene: Scene::new(),
+            pointer: Pointer::default(),
+            keyboard: Keyboard::default(),
+        }
+    }
+
+    pub fn id(&self) -> SurfaceId {
+        SurfaceId(self.root)
+    }
+
+    /// Get a snapshot of the layer configuration if it has changed,
+    /// and update the tracker.
+    pub fn config_if_dirty(&self) -> Option<LayerConfig> {
+        (self.config.is_dirty()).then(|| self.config.track(|| self.layer.config()))
+    }
+
+    pub fn needs_redraw(&self) -> bool {
+        self.layout.is_dirty() || self.paint.is_dirty()
+    }
+
+    /// Forces a new layout computation and a repaint.
+    /// Used after a change that the trackers can't see (e.g. a new element).
+    pub fn mark_dirty(&self) {
+        self.layout.mark_dirty();
+        self.paint.mark_dirty();
+    }
+
+    /// Compute the surface layout if needed and then paint it.
+    pub fn render(
+        &mut self,
+        tree: &mut Tree,
+        text: &mut TextContext,
+        size: LogicalSize<f64>,
+        scale: f64,
+    ) -> &Scene {
+        if self.layout.is_dirty() || self.size != size || self.scale != scale {
+            self.size = size;
+            self.scale = scale;
+            (self.layout).track(|| tree.compute_layout(self.root, size, scale, text));
+        }
+
+        self.scene.reset();
+        let mut context = PaintContext {
+            scene: &mut self.scene,
+            text,
+            scale,
+        };
+        (self.paint).track(|| tree.paint(&mut context, self.root, Point::ZERO));
+        &self.scene
+    }
+
     /// Handles an event by passing it to the proper element.
     pub fn handle_event(&mut self, tree: &Tree, event: Event) {
         let hit_path = |position| tree.hit_path(self.root, position);
