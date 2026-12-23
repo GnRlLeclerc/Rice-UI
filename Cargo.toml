@@ -14,6 +14,7 @@ members = [
 ]
 
 [dependencies]
+rice-core = { version = "0.1.0", path = "crates/rice-core" }
 rice-render = { version = "0.1.0", path = "crates/rice-render" }
 rice-wayland = { version = "0.1.0", path = "crates/rice-wayland" }
 

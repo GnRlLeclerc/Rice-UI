@@ -7,6 +7,7 @@ edition = "2024"
 calloop = "0.14.5"
 calloop-wayland-source = "0.4.2"
 dpi.workspace = true
+rice-core = { version = "0.1.0", path = "../rice-core" }
 rice-render = { version = "0.1.0", path = "../rice-render" }
 smithay-client-toolkit = "0.21.1"
 thiserror = "2.0.21"

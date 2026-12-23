@@ -4,4 +4,13 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+bitflags = "2.13.2"
+dpi.workspace = true
+rice-render = { version = "0.1.0", path = "../rice-render" }
+slab = "0.4.12"
 taffy = "0.17.0"
+xkeysym = "0.2.1"
+
+[[bench]]
+name = "reactive"
+harness = false
