@@ -32,3 +32,16 @@ impl<A, R: Default> Callback<A, R> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Callback;
+
+    #[test]
+    fn callback() {
+        let clicked: Callback<u32, bool> = Callback::default();
+        assert!(!clicked.call(1));
+        clicked.on(|n| n > 0);
+        assert!(clicked.call(1));
+    }
+}
