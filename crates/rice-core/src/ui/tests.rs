@@ -1,5 +1,6 @@
-use dpi::LogicalSize;
-use rice_render::kurbo::Point;
+use dpi::{LogicalSize, PhysicalSize};
+use rice_render::cpu::CpuRenderer;
+use rice_render::kurbo::{Affine, Point};
 use rice_render::peniko::Color;
 use rice_render::text::TextContext;
 use taffy::prelude::*;
@@ -215,4 +216,74 @@ fn text_color_does_not_affect_layout() {
     assert!(!layout.is_dirty());
     text.size.set(20.0);
     assert!(layout.is_dirty());
+}
+
+/// The first pixels painted when moving from the top-left corner, on each axis.
+fn painted_from(ui: &mut Ui, surface: crate::SurfaceId) -> Option<(usize, usize)> {
+    let mut buffer = vec![0; 200 * 100 * 4];
+    let scene = ui.render(surface, LogicalSize::new(200.0, 100.0), 1.0);
+    CpuRenderer::new(PhysicalSize::new(200, 100)).render(&mut buffer, |painter| {
+        scene.replay(painter, Affine::IDENTITY);
+    });
+    let painted = (0..200 * 100).filter(|pixel| buffer[pixel * 4 + 3] > 0);
+    let positions: Vec<_> = painted.map(|pixel| (pixel % 200, pixel / 200)).collect();
+    let x = positions.iter().map(|(x, _)| *x).min()?;
+    let y = positions.iter().map(|(_, y)| *y).min()?;
+    Some((x, y))
+}
+
+#[test]
+fn texts_stay_inside_their_padding() {
+    let mut ui = Ui::new();
+    let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
+    let text = Text::new("a text that needs several lines");
+    let style = Style {
+        padding: length(30.0),
+        align_self: Some(AlignSelf::START),
+        ..Default::default()
+    };
+    let node = ui.append(surface.root(), text, style);
+    let (x, y) = painted_from(&mut ui, surface).unwrap();
+    assert!(x >= 30 && y >= 30, "painted from ({x}, {y})");
+    let one_line = 60.0 + 20.0;
+    assert!(ui.tree.absolute_rect(node).height() > one_line);
+}
+
+#[test]
+fn undisplayed_elements_are_ignored() {
+    let mut ui = Ui::new();
+    let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
+    let hidden = Style {
+        display: Display::None,
+        ..Default::default()
+    };
+    let group = ui.append(surface.root(), Item, hidden);
+    ui.append(group, Text::new("hidden"), Style::default());
+    let scope = FocusScope::new();
+    let focused = scope.focused.clone();
+    ui.append(group, scope, fixed(10.0, 10.0));
+
+    assert_eq!(painted_from(&mut ui, surface), None);
+    ui.handle_event(surface, Event::KeyboardEntered);
+    assert!(!focused.get());
+}
+
+/// E.g. when a click hides the surface: the release never comes.
+#[test]
+fn leaving_the_surface_cancels_the_press() {
+    let mut ui = Ui::new();
+    let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
+    let area = MouseArea::new();
+    let (pressed, clicked) = (area.pressed.clone(), Property::new(false));
+    area.clicked.on({
+        let clicked = clicked.clone();
+        move |_| clicked.set(true)
+    });
+    ui.append(surface.root(), area, fixed(50.0, 20.0));
+    ui.render(surface, LogicalSize::new(100.0, 100.0), 1.0);
+    press(&mut ui, surface, 10.0, 10.0);
+    assert!(pressed.get());
+    ui.handle_event(surface, Event::PointerLeft);
+    assert!(!pressed.get());
+    assert!(!clicked.get());
 }

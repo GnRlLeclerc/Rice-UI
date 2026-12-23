@@ -49,6 +49,9 @@ pub enum PointerEvent {
         button: MouseButton,
         inside: bool,
     },
+    /// Sent instead of `Released` if the pointer left the surface during a press
+    /// (e.g. the surface was hidden).
+    Canceled,
     Scrolled {
         position: Point,
         dx: f64,

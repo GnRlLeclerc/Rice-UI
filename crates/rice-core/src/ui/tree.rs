@@ -4,7 +4,7 @@ use dpi::LogicalSize;
 use rice_render::kurbo::{Point, Rect, Vec2};
 use rice_render::text::TextContext;
 use taffy::prelude::length;
-use taffy::{AvailableSpace, NodeId, Style, TaffyTree, TraversePartialTree};
+use taffy::{AvailableSpace, Display, NodeId, Style, TaffyTree, TraversePartialTree};
 
 use super::elements::{Element, MeasureContext, PaintContext};
 use crate::Property;
@@ -60,9 +60,11 @@ impl Tree {
         self.0.parent(id)
     }
 
+    /// The children of a node, without the ones that are not displayed.
     pub fn children(&self, id: NodeId) -> impl DoubleEndedIterator<Item = NodeId> {
         let count = TraversePartialTree::child_count(&self.0, id);
-        (0..count).map(move |index| self.0.get_child_id(id, index))
+        let children = (0..count).map(move |index| self.0.get_child_id(id, index));
+        children.filter(|&id| self.0.style(id).expect("node exists").display != Display::None)
     }
 
     pub fn root_of(&self, id: NodeId) -> NodeId {
@@ -75,6 +77,18 @@ impl Tree {
         let location = Vec2::new(layout.location.x as f64, layout.location.y as f64);
         let size = (layout.size.width as f64, layout.size.height as f64);
         Rect::from_origin_size(parent_origin + location, size)
+    }
+
+    /// Get the `rect` of a node without its padding and border.
+    fn content_rect(&self, id: NodeId, rect: Rect) -> Rect {
+        let layout = self.0.layout(id).expect("node exists");
+        let inset = (layout.padding + layout.border).map(f64::from);
+        Rect::new(
+            rect.x0 + inset.left,
+            rect.y0 + inset.top,
+            rect.x1 - inset.right,
+            rect.y1 - inset.bottom,
+        )
     }
 
     /// Get the rect of a node in surface coordinates. Prefer `rect` when walking down the tree.
@@ -107,7 +121,8 @@ impl Tree {
     /// Paints `id`, then its children on top of it.
     pub fn paint(&self, context: &mut PaintContext<'_>, id: NodeId, parent_origin: Point) {
         let rect = self.rect(id, parent_origin);
-        self.element(id).paint(context, rect);
+        self.element(id)
+            .paint(context, rect, self.content_rect(id, rect));
         for child in self.children(id) {
             self.paint(context, child, rect.origin());
         }

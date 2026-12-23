@@ -33,8 +33,13 @@ impl Pointer {
         }
     }
 
-    /// Pointer left the surface, clear the hovered elements
+    /// Pointer left the surface: clear the hovered elements and cancel the grab.
+    /// While a button is held, compositors keep sending moves even outside of the surface,
+    /// so leaving means that the release will not come (e.g. the surface was hidden).
     pub fn left(&mut self, tree: &Tree) {
+        if let Some((grab, _)) = self.grab.take() {
+            tree.element(grab).pointer_event(&PointerEvent::Canceled);
+        }
         self.set_hovered(tree, &[]);
     }
 
