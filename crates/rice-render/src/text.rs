@@ -5,27 +5,16 @@ use kurbo::{Affine, Vec2};
 use parley::{FontContext, Layout, LayoutContext, PositionedLayoutItem, StyleProperty};
 use peniko::{Color, Fill};
 
-/// Text brush for [`parley::Layout`].
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TextBrush(pub Color);
-
-impl Default for TextBrush {
-    fn default() -> Self {
-        Self(Color::BLACK)
-    }
-}
-
 /// Shared font database and layout scratch space.
 #[derive(Default)]
 pub struct TextContext {
     pub fonts: FontContext,
-    pub layouts: LayoutContext<TextBrush>,
+    pub layouts: LayoutContext<()>,
 }
 
 /// A single-style text request.
 pub struct TextStyle {
     pub size: f32,
-    pub color: Color,
     pub max_width: Option<f32>,
 }
 
@@ -35,12 +24,11 @@ impl TextContext {
     }
 
     /// Lays out `text` in physical pixels (`scale` is the surface scale factor).
-    pub fn layout(&mut self, text: &str, style: &TextStyle, scale: f32) -> Layout<TextBrush> {
+    pub fn layout(&mut self, text: &str, style: &TextStyle, scale: f32) -> Layout<()> {
         let mut builder = self
             .layouts
             .ranged_builder(&mut self.fonts, text, scale, true);
         builder.push_default(StyleProperty::FontSize(style.size));
-        builder.push_default(StyleProperty::Brush(TextBrush(style.color)));
         let mut layout = builder.build(text);
         layout.break_all_lines(style.max_width.map(|w| w * scale));
         layout
@@ -48,7 +36,7 @@ impl TextContext {
 }
 
 /// Draws a laid-out text with its top-left corner at `origin` (physical pixels).
-pub fn draw_layout(painter: &mut impl PaintScene, layout: &Layout<TextBrush>, origin: Vec2) {
+pub fn draw_layout(painter: &mut impl PaintScene, layout: &Layout<()>, origin: Vec2, color: Color) {
     let transform = Affine::translate(origin);
     for line in layout.lines() {
         for item in line.items() {
@@ -78,7 +66,7 @@ pub fn draw_layout(painter: &mut impl PaintScene, layout: &Layout<TextBrush>, or
                 bytemuck::cast_slice(run.normalized_coords()),
                 embolden,
                 Fill::NonZero,
-                glyph_run.style().brush.0,
+                color,
                 1.0,
                 transform,
                 glyph_transform,

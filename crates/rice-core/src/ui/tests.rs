@@ -1,10 +1,12 @@
 use dpi::LogicalSize;
 use rice_render::kurbo::Point;
+use rice_render::peniko::Color;
+use rice_render::text::TextContext;
 use taffy::prelude::*;
 
 use crate::elements::{FocusScope, Item, MouseArea, Text};
 use crate::input::{Event, KeyEvent, KeyState, Keysym, MouseButton};
-use crate::{Layer, Property, Ui};
+use crate::{Element, Layer, MeasureContext, Property, Tracker, Ui};
 
 fn fixed(width: f32, height: f32) -> Style {
     Style {
@@ -196,4 +198,21 @@ fn changed_texts_are_measured_again() {
         let previous = std::mem::replace(&mut width, ui.tree.absolute_rect(node).width());
         assert!(width > previous, "{longer:?}: {previous} -> {width}");
     }
+}
+
+#[test]
+fn text_color_does_not_affect_layout() {
+    let text = Text::new("hello");
+    let layout = Tracker::new();
+    layout.track(|| {
+        let mut context = MeasureContext {
+            text: &mut TextContext::new(),
+            scale: 1.0,
+        };
+        text.measure(&mut context, Size::NONE, Size::MAX_CONTENT)
+    });
+    text.color.set(Color::WHITE);
+    assert!(!layout.is_dirty());
+    text.size.set(20.0);
+    assert!(layout.is_dirty());
 }
