@@ -1,8 +1,8 @@
-use dpi::{LogicalSize, PhysicalSize};
-use rice_render::cpu::CpuRenderer;
+use dpi::LogicalSize;
 use rice_render::kurbo::{Affine, Point};
 use rice_render::peniko::Color;
 use rice_render::text::TextContext;
+use rice_render::{CpuRenderer, ImageRenderer};
 use taffy::prelude::*;
 
 use crate::elements::{FocusScope, Item, MouseArea, Text};
@@ -37,9 +37,9 @@ fn release(ui: &mut Ui, surface: crate::SurfaceId, x: f64, y: f64) {
 
 #[test]
 fn pointer_routing() {
-    let mut ui = Ui::new();
+    let mut ui = Ui::default();
     let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
-    let area = MouseArea::new();
+    let area = MouseArea::default();
     let (hovered, clicks) = (area.hovered.clone(), Property::new(0));
     area.clicked.on({
         let clicks = clicks.clone();
@@ -71,9 +71,9 @@ fn pointer_routing() {
 /// The element keeps the grab until the button that started it is released.
 #[test]
 fn other_buttons_do_not_end_the_grab() {
-    let mut ui = Ui::new();
+    let mut ui = Ui::default();
     let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
-    let area = MouseArea::new();
+    let area = MouseArea::default();
     let (pressed, clicks) = (area.pressed.clone(), Property::new(Vec::new()));
     area.clicked.on({
         let clicks = clicks.clone();
@@ -99,9 +99,9 @@ fn other_buttons_do_not_end_the_grab() {
 /// The release can be missed, e.g. if the surface is hidden while the button is held.
 #[test]
 fn pressing_again_after_a_missed_release() {
-    let mut ui = Ui::new();
+    let mut ui = Ui::default();
     let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
-    let (a, b) = (MouseArea::new(), MouseArea::new());
+    let (a, b) = (MouseArea::default(), MouseArea::default());
     let pressed = [a.pressed.clone(), b.pressed.clone()];
     ui.append(surface.root(), a, fixed(50.0, 20.0));
     ui.append(surface.root(), b, fixed(50.0, 20.0));
@@ -113,9 +113,9 @@ fn pressing_again_after_a_missed_release() {
 
 #[test]
 fn keys_go_to_the_focused_scope() {
-    let mut ui = Ui::new();
+    let mut ui = Ui::default();
     let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
-    let scope = FocusScope::new();
+    let scope = FocusScope::default();
     let (focused, last_key) = (scope.focused.clone(), Property::new(None));
     scope.key_pressed.on({
         let last_key = last_key.clone();
@@ -141,7 +141,7 @@ fn keys_go_to_the_focused_scope() {
 
 #[test]
 fn redraw_tracking() {
-    let mut ui = Ui::new();
+    let mut ui = Ui::default();
     let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
     let text = Text::new("hello");
     let content = text.text.clone();
@@ -157,7 +157,7 @@ fn redraw_tracking() {
 /// E.g. a clock that ticks every second but displays minutes.
 #[test]
 fn unchanged_texts_do_not_redraw() {
-    let mut ui = Ui::new();
+    let mut ui = Ui::default();
     let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
     let (seconds, text) = (Property::new(0), Text::new(""));
     text.text.set_binding({
@@ -177,7 +177,7 @@ fn unchanged_texts_do_not_redraw() {
 
 #[test]
 fn layer_config_changes() {
-    let mut ui = Ui::new();
+    let mut ui = Ui::default();
     let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
     assert!(ui.next_dirty_layer().is_some(), "first call");
     assert!(ui.next_dirty_layer().is_none(), "nothing changed");
@@ -190,7 +190,7 @@ fn layer_config_changes() {
 /// E.g. a tooltip shown while an element of a panel is hovered, when the panel gets hidden.
 #[test]
 fn applying_a_layer_can_change_a_previous_one() {
-    let mut ui = Ui::new();
+    let mut ui = Ui::default();
     let hovered = Property::new(true);
     let tooltip = Layer::new("tooltip");
     tooltip.visible.set_binding({
@@ -210,7 +210,7 @@ fn applying_a_layer_can_change_a_previous_one() {
 
 #[test]
 fn append_only_dirties_its_surface() {
-    let mut ui = Ui::new();
+    let mut ui = Ui::default();
     let a = ui.add_layer(Layer::new("a"), Item, Style::default());
     let b = ui.add_layer(Layer::new("b"), Item, Style::default());
     ui.render(a, LogicalSize::new(100.0, 100.0), 1.0);
@@ -224,7 +224,7 @@ fn append_only_dirties_its_surface() {
 
 #[test]
 fn changed_texts_are_measured_again() {
-    let mut ui = Ui::new();
+    let mut ui = Ui::default();
     let layer = ui.add_layer(Layer::new("test"), Item, Style::default());
     let text = Text::new("");
     let content = text.text.clone();
@@ -245,7 +245,7 @@ fn text_color_does_not_affect_layout() {
     let layout = Tracker::new();
     layout.track(|| {
         let mut context = MeasureContext {
-            text: &mut TextContext::new(),
+            text: &mut TextContext::default(),
             scale: 1.0,
         };
         text.measure(&mut context, Size::NONE, Size::MAX_CONTENT)
@@ -260,9 +260,10 @@ fn text_color_does_not_affect_layout() {
 fn painted_from(ui: &mut Ui, surface: crate::SurfaceId) -> Option<(usize, usize)> {
     let mut buffer = vec![0; 200 * 100 * 4];
     let scene = ui.render(surface, LogicalSize::new(200.0, 100.0), 1.0);
-    CpuRenderer::new(PhysicalSize::new(200, 100)).render(&mut buffer, |painter| {
-        scene.replay(painter, Affine::IDENTITY);
-    });
+    CpuRenderer::new(200, 100).render(
+        |painter| scene.replay(painter, Affine::IDENTITY),
+        &mut buffer,
+    );
     let painted = (0..200 * 100).filter(|pixel| buffer[pixel * 4 + 3] > 0);
     let positions: Vec<_> = painted.map(|pixel| (pixel % 200, pixel / 200)).collect();
     let x = positions.iter().map(|(x, _)| *x).min()?;
@@ -272,7 +273,7 @@ fn painted_from(ui: &mut Ui, surface: crate::SurfaceId) -> Option<(usize, usize)
 
 #[test]
 fn texts_stay_inside_their_padding() {
-    let mut ui = Ui::new();
+    let mut ui = Ui::default();
     let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
     let text = Text::new("a text that needs several lines");
     let style = Style {
@@ -289,7 +290,7 @@ fn texts_stay_inside_their_padding() {
 
 #[test]
 fn undisplayed_elements_are_ignored() {
-    let mut ui = Ui::new();
+    let mut ui = Ui::default();
     let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
     let hidden = Style {
         display: Display::None,
@@ -297,7 +298,7 @@ fn undisplayed_elements_are_ignored() {
     };
     let group = ui.append(surface.root(), Item, hidden);
     ui.append(group, Text::new("hidden"), Style::default());
-    let scope = FocusScope::new();
+    let scope = FocusScope::default();
     let focused = scope.focused.clone();
     ui.append(group, scope, fixed(10.0, 10.0));
 
@@ -309,9 +310,9 @@ fn undisplayed_elements_are_ignored() {
 /// E.g. when a click hides the surface: the release never comes.
 #[test]
 fn leaving_the_surface_cancels_the_press() {
-    let mut ui = Ui::new();
+    let mut ui = Ui::default();
     let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
-    let area = MouseArea::new();
+    let area = MouseArea::default();
     let (pressed, clicked) = (area.pressed.clone(), Property::new(false));
     area.clicked.on({
         let clicked = clicked.clone();
