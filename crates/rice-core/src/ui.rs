@@ -49,6 +49,18 @@ impl Ui {
         node
     }
 
+    /// Removes `node` and everything inside it. The root of a layer can't be removed.
+    pub fn remove(&mut self, node: NodeId) {
+        assert!(self.tree.parent(node).is_some(), "can't remove a root");
+        let root = self.tree.root_of(node);
+        let mut surfaces = self.surfaces.iter_mut();
+        let surface = surfaces.find(|s| s.id().root() == root);
+        surface
+            .expect("every root has a surface")
+            .forget(&self.tree, node);
+        self.tree.remove(node);
+    }
+
     /// The layout style of a node, e.g. to bind it to other properties.
     pub fn style(&self, node: NodeId) -> Property<Style> {
         self.tree.style(node).clone()

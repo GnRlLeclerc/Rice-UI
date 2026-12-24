@@ -79,6 +79,13 @@ impl Surface {
         self.layout.mark_dirty();
     }
 
+    /// Forget everything about `node` and its children before they are removed from the tree.
+    pub fn forget(&mut self, tree: &Tree, node: NodeId) {
+        self.pointer.forget(tree, node);
+        self.keyboard.forget(tree, node);
+        self.mark_dirty();
+    }
+
     /// Compute the surface layout if needed and then paint it.
     pub fn render(
         &mut self,

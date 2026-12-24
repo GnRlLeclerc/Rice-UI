@@ -40,6 +40,15 @@ impl Tree {
         id
     }
 
+    /// Removes a node and all the ones under it recursively.
+    pub fn remove(&mut self, id: NodeId) {
+        let children = self.0.children(id).expect("node exists");
+        self.0.remove(id).expect("node exists");
+        for child in children {
+            self.remove(child);
+        }
+    }
+
     fn node(&self, id: NodeId) -> &ElementNode {
         (self.0.get_node_context(id)).expect("every node has a context")
     }
@@ -63,8 +72,13 @@ impl Tree {
         children.filter(|&id| self.0.style(id).expect("node exists").display != Display::None)
     }
 
+    /// Iterator over the node and its parents up to the root.
+    pub fn ancestors(&self, id: NodeId) -> impl Iterator<Item = NodeId> {
+        std::iter::successors(Some(id), |&id| self.parent(id))
+    }
+
     pub fn root_of(&self, id: NodeId) -> NodeId {
-        self.parent(id).map_or(id, |parent| self.root_of(parent))
+        self.ancestors(id).last().expect("starts with the node")
     }
 
     /// Get the rect of a node in surface coordinates given its parent's origin coordinates.

@@ -33,12 +33,19 @@ impl Keyboard {
 
     /// Send a key event to the focused element, then to its parents until one handles it.
     pub fn key(&self, tree: &Tree, key: &KeyEvent) {
-        let mut current = self.focus;
-        while let Some(id) = current {
-            if tree.element(id).key_event(key) {
-                break;
-            }
-            current = tree.parent(id);
+        if let Some(focus) = self.focus {
+            tree.ancestors(focus)
+                .find(|&id| tree.element(id).key_event(key));
+        }
+    }
+
+    /// `node` is about to be removed: if it contains the focus, move it to the closest parent
+    /// that accepts it.
+    pub fn forget(&mut self, tree: &Tree, node: NodeId) {
+        if (self.focus).is_some_and(|focus| tree.ancestors(focus).any(|id| id == node)) {
+            let mut parents = tree.ancestors(node).skip(1);
+            let focus = parents.find(|&id| tree.element(id).accepts_focus());
+            self.set_focus(tree, focus);
         }
     }
 

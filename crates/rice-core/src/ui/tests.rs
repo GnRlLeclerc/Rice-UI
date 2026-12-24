@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use dpi::LogicalSize;
 use rice_render::kurbo::{Affine, Point};
 use rice_render::peniko::Color;
@@ -325,4 +327,89 @@ fn leaving_the_surface_cancels_the_press() {
     ui.handle_event(surface, Event::PointerLeft);
     assert!(!pressed.get());
     assert!(!clicked.get());
+}
+
+#[test]
+fn removed_subtrees_are_freed() {
+    let mut ui = Ui::default();
+    let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
+    let parent = ui.append(surface.root(), Item, Style::default());
+    // Only the child's binding holds `alive`.
+    let (text, alive) = (Text::new(""), Rc::new(()));
+    text.text.set_binding({
+        let alive = alive.clone();
+        move || format!("{alive:?}").into()
+    });
+    ui.append(parent, text, Style::default());
+    assert!(painted_from(&mut ui, surface).is_some());
+    assert_eq!(Rc::strong_count(&alive), 2);
+
+    ui.remove(parent);
+    assert!(ui.needs_redraw(surface));
+    assert_eq!(painted_from(&mut ui, surface), None);
+    assert_eq!(Rc::strong_count(&alive), 1);
+}
+
+#[test]
+fn removed_elements_lose_the_pointer() {
+    let mut ui = Ui::default();
+    let surface = ui.add_layer(Layer::new("test"), MouseArea::default(), Style::default());
+    let parent = ui.append(surface.root(), Item, fixed(50.0, 20.0));
+    let area = MouseArea::default();
+    let (hovered, pressed) = (area.hovered.clone(), area.pressed.clone());
+    ui.append(parent, area, fixed(50.0, 20.0));
+    ui.render(surface, LogicalSize::new(100.0, 100.0), 1.0);
+    let moved = Event::PointerMoved(Point::new(10.0, 10.0));
+    ui.handle_event(surface, moved.clone());
+    press(&mut ui, surface, 10.0, 10.0);
+    assert!(hovered.get() && pressed.get());
+
+    ui.remove(parent);
+    assert!(!hovered.get() && !pressed.get());
+    // Nothing remembers the removed elements.
+    ui.handle_event(surface, moved);
+    release(&mut ui, surface, 10.0, 10.0);
+}
+
+#[test]
+fn removing_an_element_does_not_affect_the_others() {
+    let mut ui = Ui::default();
+    let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
+    let (area, scope) = (MouseArea::default(), FocusScope::default());
+    let (pressed, focused) = (area.pressed.clone(), scope.focused.clone());
+    let scope = ui.append(surface.root(), scope, fixed(50.0, 20.0));
+    ui.append(scope, area, fixed(50.0, 20.0));
+    let other = ui.append(surface.root(), Item, fixed(50.0, 20.0));
+    ui.render(surface, LogicalSize::new(100.0, 100.0), 1.0);
+    press(&mut ui, surface, 10.0, 10.0);
+
+    ui.remove(other);
+    assert!(pressed.get() && focused.get());
+}
+
+#[test]
+fn removed_elements_give_the_focus_to_their_parent() {
+    let mut ui = Ui::default();
+    let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
+    let (outer, inner) = (FocusScope::default(), FocusScope::default());
+    let focused = [outer.focused.clone(), inner.focused.clone()];
+    let outer = ui.append(surface.root(), outer, fixed(50.0, 20.0));
+    let group = ui.append(outer, Item, fixed(50.0, 20.0));
+    ui.append(group, inner, fixed(50.0, 20.0));
+    ui.render(surface, LogicalSize::new(100.0, 100.0), 1.0);
+    press(&mut ui, surface, 10.0, 10.0);
+    assert_eq!(focused.each_ref().map(Property::get), [false, true]);
+
+    ui.remove(group);
+    assert_eq!(focused.each_ref().map(Property::get), [true, false]);
+    ui.remove(outer);
+    assert_eq!(focused.each_ref().map(Property::get), [false, false]);
+}
+
+#[test]
+#[should_panic(expected = "root")]
+fn roots_cannot_be_removed() {
+    let mut ui = Ui::default();
+    let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
+    ui.remove(surface.root());
 }

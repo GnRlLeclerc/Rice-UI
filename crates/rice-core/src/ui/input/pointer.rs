@@ -36,6 +36,19 @@ impl Pointer {
         self.set_hovered(tree, &[]);
     }
 
+    /// `node` is about to be removed: end the hover and grab of the elements inside it.
+    pub fn forget(&mut self, tree: &Tree, node: NodeId) {
+        if (self.grab).is_some_and(|(grab, _)| tree.ancestors(grab).any(|id| id == node)) {
+            self.cancel_grab(tree);
+        }
+        // The hovered elements after `node` are inside it.
+        if let Some(index) = self.hovered.iter().position(|&id| id == node) {
+            for id in self.hovered.drain(index..) {
+                tree.element(id).pointer_event(&PointerEvent::Left);
+            }
+        }
+    }
+
     /// Pointer pressed: send the event to the topmost element that handles it.
     /// It becomes grabbed. Other buttons are ignored until the release.
     pub fn pressed(
