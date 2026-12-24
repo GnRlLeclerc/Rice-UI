@@ -21,27 +21,14 @@ use surface::{Surface, SurfaceId};
 use tree::Tree;
 
 /// UI tree of a whole app (may contain multiple surfaces).
+#[derive(Default)]
 pub struct Ui {
     tree: Tree,
     surfaces: Vec<Surface>,
     text: TextContext,
 }
 
-impl Default for Ui {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl Ui {
-    pub fn new() -> Self {
-        Self {
-            tree: Tree::new(),
-            surfaces: Vec::new(),
-            text: TextContext::new(),
-        }
-    }
-
     /// Declares a layer surface. `root` always fills the surface: its style's size is ignored.
     pub fn add_layer(&mut self, layer: Layer, root: impl Element, style: Style) -> SurfaceId {
         let root = self.tree.add(None, root, style);

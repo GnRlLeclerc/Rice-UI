@@ -10,12 +10,6 @@ pub struct MouseArea {
     pub clicked: Callback<MouseButton>,
 }
 
-impl MouseArea {
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-
 impl Element for MouseArea {
     fn pointer_event(&self, event: &PointerEvent) -> bool {
         match *event {

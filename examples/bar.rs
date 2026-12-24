@@ -21,7 +21,7 @@ const SUBTEXT: Color = Color::from_rgb8(0xa6, 0xad, 0xc8);
 
 fn main() -> Result<(), rice_ui::wayland::Error> {
     let app = App::new()?;
-    let mut ui = Ui::new();
+    let mut ui = Ui::default();
     let panel_open = Property::new(false);
     let clicks = Property::new(0u32);
 
@@ -32,7 +32,7 @@ fn main() -> Result<(), rice_ui::wayland::Error> {
             .anchor(Anchor::TOP | Anchor::LEFT | Anchor::RIGHT)
             .size(None, Some(BAR_HEIGHT))
             .exclusive_zone(BAR_HEIGHT as i32),
-        Rectangle::new().color(BASE),
+        Rectangle::default().color(BASE),
         Style {
             align_items: AlignItems::CENTER,
             padding: length(4.0),
@@ -41,7 +41,7 @@ fn main() -> Result<(), rice_ui::wayland::Error> {
         },
     );
 
-    let button = MouseArea::new();
+    let button = MouseArea::default();
     let hovered = button.hovered.clone();
     button.clicked.on({
         let (clicks, open) = (clicks.clone(), panel_open.clone());
@@ -62,7 +62,7 @@ fn main() -> Result<(), rice_ui::wayland::Error> {
         },
     );
 
-    let background = Rectangle::new().radius(6.0);
+    let background = Rectangle::default().radius(6.0);
     background.color.set_binding({
         let (hovered, open) = (hovered.clone(), panel_open.clone());
         move || match (open.get(), hovered.get()) {
@@ -148,7 +148,7 @@ fn main() -> Result<(), rice_ui::wayland::Error> {
     });
     let panel = ui.add_layer(
         layer,
-        Rectangle::new()
+        Rectangle::default()
             .color(BASE)
             .radius(10.0)
             .border(1.0, SURFACE1),
@@ -159,7 +159,7 @@ fn main() -> Result<(), rice_ui::wayland::Error> {
     );
 
     let typed = Property::new(SharedString::default());
-    let keys = FocusScope::new();
+    let keys = FocusScope::default();
     keys.key_pressed.on({
         let (open, typed) = (panel_open.clone(), typed.clone());
         move |key: KeyEvent| on_key(&key, &open, &typed)

@@ -13,10 +13,6 @@ pub struct TextContext {
 }
 
 impl TextContext {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
     /// Lays out `text` in physical pixels (`scale` is the surface scale factor).
     /// The caller must then break it into lines, with [`Layout::break_all_lines`].
     pub fn layout(&mut self, text: &str, size: f32, scale: f32) -> Layout<()> {

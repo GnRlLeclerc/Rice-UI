@@ -25,10 +25,6 @@ impl Default for Rectangle {
 }
 
 impl Rectangle {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
     pub fn color(self, color: Color) -> Self {
         self.color.set(color);
         self

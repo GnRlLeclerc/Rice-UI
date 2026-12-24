@@ -10,12 +10,6 @@ pub struct FocusScope {
     pub key_released: Callback<KeyEvent, bool>,
 }
 
-impl FocusScope {
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-
 impl Element for FocusScope {
     fn accepts_focus(&self) -> bool {
         true
