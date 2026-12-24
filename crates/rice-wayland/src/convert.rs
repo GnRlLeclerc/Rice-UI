@@ -3,6 +3,9 @@
 use rice_core::input::MouseButton;
 use rice_core::{Anchor, KeyboardMode, LayerLevel};
 use smithay_client_toolkit::reexports::client::protocol::wl_shm;
+use smithay_client_toolkit::seat::pointer::{
+    BTN_BACK, BTN_EXTRA, BTN_FORWARD, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BTN_SIDE,
+};
 use smithay_client_toolkit::shell::wlr_layer::{self, KeyboardInteractivity};
 
 /// Size of a layer when neither the app nor the compositor picks one.
@@ -64,11 +67,12 @@ pub(crate) fn sctk_keyboard(mode: KeyboardMode) -> KeyboardInteractivity {
 /// Converts an evdev button code (see linux/input-event-codes.h).
 pub(crate) fn mouse_button(code: u32) -> MouseButton {
     match code {
-        0x110 => MouseButton::Left,
-        0x111 => MouseButton::Right,
-        0x112 => MouseButton::Middle,
-        0x113 => MouseButton::Back,
-        0x114 => MouseButton::Forward,
+        BTN_LEFT => MouseButton::Left,
+        BTN_RIGHT => MouseButton::Right,
+        BTN_MIDDLE => MouseButton::Middle,
+        // Mice use either one or the other for the same buttons.
+        BTN_SIDE | BTN_BACK => MouseButton::Back,
+        BTN_EXTRA | BTN_FORWARD => MouseButton::Forward,
         code => MouseButton::Other(code),
     }
 }
