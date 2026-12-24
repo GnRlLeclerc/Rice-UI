@@ -20,17 +20,13 @@ struct ElementNode {
     style: Property<Style>,
 }
 
-/// An element under the pointer with its rect in surface coords.
-pub(super) struct Hit {
-    pub id: NodeId,
-    pub rect: Rect,
+impl Default for Tree {
+    fn default() -> Self {
+        Self(TaffyTree::new())
+    }
 }
 
 impl Tree {
-    pub fn new() -> Self {
-        Self(TaffyTree::new())
-    }
-
     /// Adds `element` as the last child of `parent`, or as a new root.
     pub fn add(&mut self, parent: Option<NodeId>, element: impl Element, style: Style) -> NodeId {
         let node = ElementNode {
@@ -98,9 +94,9 @@ impl Tree {
     }
 
     /// Compute the path of elements in the tree under `id` that contain `Point`,
-    /// from the bottommost to the topmost. Each element is returned with its rect in surface coordinates.
+    /// from the bottommost to the topmost.
     /// When siblings overlap, it only follows the one painted on top at this position.
-    pub fn hit_path(&self, id: NodeId, point: Point) -> Vec<Hit> {
+    pub fn hit_path(&self, id: NodeId, point: Point) -> Vec<NodeId> {
         let mut path = Vec::new();
         let mut origin = Point::ZERO;
         let mut current = Some(id);
@@ -109,7 +105,7 @@ impl Tree {
             if !rect.contains(point) {
                 break;
             }
-            path.push(Hit { id, rect });
+            path.push(id);
             origin = rect.origin();
             // Later children are painted on top so they get the pointer first.
             current =

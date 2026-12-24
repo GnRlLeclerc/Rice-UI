@@ -3,7 +3,7 @@
 use taffy::NodeId;
 
 use super::KeyEvent;
-use crate::ui::tree::{Hit, Tree};
+use crate::ui::tree::Tree;
 
 /// Keyboard handler. Holds the focused element to relay key events.
 #[derive(Default)]
@@ -24,10 +24,10 @@ impl Keyboard {
     /// Focus the topmost focusable element after a click.
     /// `hit_path` contains the nodes under the pointer from the bottom to the top,
     /// excluding elements overlapped by a sibling at the click position.
-    pub fn pointer_pressed(&mut self, tree: &Tree, hit_path: &[Hit]) {
+    pub fn pointer_pressed(&mut self, tree: &Tree, hit_path: &[NodeId]) {
         let mut hits = hit_path.iter().rev();
-        if let Some(hit) = hits.find(|hit| tree.element(hit.id).accepts_focus()) {
-            self.set_focus(tree, Some(hit.id));
+        if let Some(&id) = hits.find(|&&id| tree.element(id).accepts_focus()) {
+            self.set_focus(tree, Some(id));
         }
     }
 
