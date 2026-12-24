@@ -1,7 +1,7 @@
 use dpi::{LogicalSize, PhysicalSize};
 use rice_core::{Anchor, LayerConfig, SurfaceId, Ui};
-use rice_render::cpu::CpuRenderer;
 use rice_render::kurbo::Affine;
+use rice_render::{CpuRenderer, ImageRenderer};
 use smithay_client_toolkit::compositor::FrameCallbackData;
 use smithay_client_toolkit::reexports::client::QueueHandle;
 use smithay_client_toolkit::reexports::client::protocol::{wl_shm, wl_surface::WlSurface};
@@ -36,7 +36,7 @@ impl Surface {
         Self {
             id,
             layer,
-            renderer: CpuRenderer::new(PhysicalSize::new(1, 1)),
+            renderer: CpuRenderer::new(1, 1),
             pool,
             buffer: None,
             format,
@@ -122,9 +122,10 @@ impl Surface {
         let canvas = self.pool.canvas(&buffer).expect("buffer was just checked");
 
         let scene = ui.render(self.id, self.size.cast(), scale);
-        self.renderer.resize(size);
+        // Also clears the previous frame.
+        self.renderer.resize(size.width, size.height);
         self.renderer
-            .render(canvas, |painter| scene.replay(painter, Affine::IDENTITY));
+            .render(|painter| scene.replay(painter, Affine::IDENTITY), canvas);
         if self.format == wl_shm::Format::Argb8888 {
             rgba_to_bgra(canvas);
         }
