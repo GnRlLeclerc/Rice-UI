@@ -1,4 +1,4 @@
-//! A top bar whose button toggles a second layer: a panel that grabs the keyboard,
+//! A top bar with a clock, whose button toggles a second layer: a panel that grabs the keyboard,
 //! shows what you type and closes with Escape.
 //!
 //! Run with `cargo run --example bar`.
@@ -6,6 +6,7 @@
 use rice_ui::elements::{FocusScope, Item, MouseArea, Rectangle, Text};
 use rice_ui::input::{KeyEvent, Keysym};
 use rice_ui::render::peniko::Color;
+use rice_ui::services::Clock;
 use rice_ui::taffy::prelude::*;
 use rice_ui::wayland::App;
 use rice_ui::{Anchor, KeyboardMode, Layer, LayerLevel, Margins, Property, SharedString, Ui};
@@ -19,6 +20,7 @@ const TEXT: Color = Color::from_rgb8(0xcd, 0xd6, 0xf4);
 const SUBTEXT: Color = Color::from_rgb8(0xa6, 0xad, 0xc8);
 
 fn main() -> Result<(), rice_ui::wayland::Error> {
+    let app = App::new()?;
     let mut ui = Ui::new();
     let panel_open = Property::new(false);
     let clicks = Property::new(0u32);
@@ -116,6 +118,14 @@ fn main() -> Result<(), rice_ui::wayland::Error> {
     });
     ui.append(bar.root(), status, Style::default());
 
+    let clock = Clock::new(&app.loop_handle());
+    let time = Text::new("").color(TEXT);
+    time.text.set_binding({
+        let time = clock.time.clone();
+        move || time.get().strftime("%a %d %b, %H:%M").to_string().into()
+    });
+    ui.append(bar.root(), time, Style::default());
+
     // --- Panel: a second layer, created and destroyed with `panel_open` ---
 
     let layer = Layer::new("rice-panel")
@@ -176,7 +186,7 @@ fn main() -> Result<(), rice_ui::wayland::Error> {
     });
     ui.append(keys, input, Style::default());
 
-    App::new(ui)?.run()
+    app.run(ui)
 }
 
 fn on_key(key: &KeyEvent, open: &Property<bool>, typed: &Property<SharedString>) -> bool {

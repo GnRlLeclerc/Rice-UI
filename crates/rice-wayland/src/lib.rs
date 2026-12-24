@@ -8,4 +8,6 @@ mod state;
 mod surface;
 
 pub use app::App;
+pub use calloop;
 pub use error::{Error, Result};
+pub use state::AppState;

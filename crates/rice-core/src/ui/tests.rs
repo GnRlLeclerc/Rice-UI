@@ -154,6 +154,27 @@ fn redraw_tracking() {
     assert!(ui.needs_redraw(surface));
 }
 
+/// E.g. a clock that ticks every second but displays minutes.
+#[test]
+fn unchanged_texts_do_not_redraw() {
+    let mut ui = Ui::new();
+    let surface = ui.add_layer(Layer::new("test"), Item, Style::default());
+    let (seconds, text) = (Property::new(0), Text::new(""));
+    text.text.set_binding({
+        let seconds = seconds.clone();
+        move || format!("{} min", seconds.get() / 60).into()
+    });
+    ui.append(surface.root(), text, Style::default());
+    ui.render(surface, LogicalSize::new(100.0, 100.0), 1.0);
+
+    for second in 1..60 {
+        seconds.set(second);
+        assert!(!ui.needs_redraw(surface));
+    }
+    seconds.set(60);
+    assert!(ui.needs_redraw(surface));
+}
+
 #[test]
 fn layer_config_changes() {
     let mut ui = Ui::new();

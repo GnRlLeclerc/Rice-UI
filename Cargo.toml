@@ -9,12 +9,14 @@ members = [
   "crates/rice-dsl",
   "crates/rice-macros",
   "crates/rice-render",
+  "crates/rice-services",
   "crates/rice-wayland",
 ]
 
 [dependencies]
 rice-core = { version = "0.1.0", path = "crates/rice-core" }
 rice-render = { version = "0.1.0", path = "crates/rice-render" }
+rice-services = { version = "0.1.0", path = "crates/rice-services" }
 rice-wayland = { version = "0.1.0", path = "crates/rice-wayland" }
 
 [profile.release]
@@ -24,4 +26,5 @@ opt-level = 3
 strip = true
 
 [workspace.dependencies]
+calloop = "0.14.5"
 dpi = "0.1.2"

@@ -1,4 +1,4 @@
-use calloop::EventLoop;
+use calloop::{EventLoop, LoopHandle};
 use calloop_wayland_source::WaylandSource;
 use rice_core::Ui;
 use smithay_client_toolkit::compositor::CompositorState;
@@ -16,15 +16,26 @@ use crate::state::AppState;
 /// Runs a [`Ui`] on Wayland: one event loop, and a Wayland surface per visible layer.
 pub struct App {
     event_loop: EventLoop<'static, AppState>,
-    state: AppState,
 }
 
 impl App {
-    pub fn new(ui: Ui) -> Result<Self> {
+    pub fn new() -> Result<Self> {
+        Ok(Self {
+            event_loop: EventLoop::try_new()?,
+        })
+    }
+
+    /// Get a handle to the event loop to add services, timers and channels.
+    pub fn loop_handle(&self) -> LoopHandle<'static, AppState> {
+        self.event_loop.handle()
+    }
+
+    /// Runs the app until all surfaces are closed.
+    /// Connection to the compositor is established now.
+    pub fn run(mut self, ui: Ui) -> Result<()> {
         let connection = Connection::connect_to_env()?;
         let (globals, mut event_queue) = registry_queue_init::<AppState>(&connection)?;
         let qh = event_queue.handle();
-        let event_loop = EventLoop::<AppState>::try_new()?;
 
         let mut state = AppState {
             registry: RegistryState::new(&globals),
@@ -36,7 +47,7 @@ impl App {
                 .map_err(|e| Error::MissingGlobal("wlr-layer-shell", e))?,
             shm: Shm::bind(&globals, &qh).map_err(|e| Error::MissingGlobal("wl_shm", e))?,
             qh,
-            loop_handle: event_loop.handle(),
+            loop_handle: self.loop_handle(),
             ui,
             surfaces: Vec::new(),
             keyboard: None,
@@ -48,18 +59,13 @@ impl App {
         event_queue.roundtrip(&mut state)?;
 
         WaylandSource::new(connection, event_queue)
-            .insert(event_loop.handle())
+            .insert(self.loop_handle())
             .map_err(|e| e.error)?;
 
-        Ok(Self { event_loop, state })
-    }
-
-    /// Runs the event loop until no surface is left.
-    pub fn run(mut self) -> Result<()> {
-        self.state.sync();
-        while !self.state.surfaces.is_empty() {
-            self.event_loop.dispatch(None, &mut self.state)?;
-            self.state.sync();
+        state.sync();
+        while !state.surfaces.is_empty() {
+            self.event_loop.dispatch(None, &mut state)?;
+            state.sync();
         }
         Ok(())
     }

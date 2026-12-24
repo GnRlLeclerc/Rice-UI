@@ -1,0 +1,9 @@
+[package]
+name = "rice-services"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+calloop.workspace = true
+jiff = "1.1.1"
+rice-core = { version = "0.1.0", path = "../rice-core" }

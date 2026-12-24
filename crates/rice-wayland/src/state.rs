@@ -17,44 +17,44 @@ use crate::convert::{pick_format, sctk_level};
 use crate::error::Result;
 use crate::surface::Surface;
 
-/// State shared by all Wayland handlers.
-pub(crate) struct AppState {
-    pub registry: RegistryState,
-    pub seats: SeatState,
-    pub outputs: OutputState,
-    pub compositor: CompositorState,
-    pub layer_shell: LayerShell,
-    pub shm: Shm,
-    pub qh: QueueHandle<AppState>,
+/// State shared by all Wayland handlers. Public only to name the type of the loop's handle.
+pub struct AppState {
+    pub(crate) registry: RegistryState,
+    pub(crate) seats: SeatState,
+    pub(crate) outputs: OutputState,
+    pub(crate) compositor: CompositorState,
+    pub(crate) layer_shell: LayerShell,
+    pub(crate) shm: Shm,
+    pub(crate) qh: QueueHandle<AppState>,
     /// Used by keyboard repeat timers.
-    pub loop_handle: LoopHandle<'static, AppState>,
+    pub(crate) loop_handle: LoopHandle<'static, AppState>,
 
-    pub ui: Ui,
+    pub(crate) ui: Ui,
     /// The Wayland surfaces of the UI's visible layers.
-    pub surfaces: Vec<Surface>,
+    pub(crate) surfaces: Vec<Surface>,
 
-    pub keyboard: Option<WlKeyboard>,
+    pub(crate) keyboard: Option<WlKeyboard>,
     /// Surface that has keyboard focus.
-    pub keyboard_focus: Option<WlSurface>,
-    pub pointer: Option<WlPointer>,
+    pub(crate) keyboard_focus: Option<WlSurface>,
+    pub(crate) pointer: Option<WlPointer>,
 }
 
 impl AppState {
     /// Finds the surface that a Wayland event is about.
-    pub fn surface_mut(&mut self, wl_surface: &WlSurface) -> Option<&mut Surface> {
+    pub(crate) fn surface_mut(&mut self, wl_surface: &WlSurface) -> Option<&mut Surface> {
         let mut surfaces = self.surfaces.iter_mut();
         surfaces.find(|s| s.wl_surface() == wl_surface)
     }
 
     /// Sends an input event to the UI.
-    pub fn send_event(&mut self, wl_surface: &WlSurface, event: Event) {
+    pub(crate) fn send_event(&mut self, wl_surface: &WlSurface, event: Event) {
         if let Some(id) = self.surface_mut(wl_surface).map(|surface| surface.id) {
             self.ui.handle_event(id, event);
         }
     }
 
     /// The compositor closed a surface: tell its layer.
-    pub fn surface_closed(&mut self, wl_surface: &WlSurface) {
+    pub(crate) fn surface_closed(&mut self, wl_surface: &WlSurface) {
         if let Some(id) = self.surface_mut(wl_surface).map(|surface| surface.id) {
             self.remove_surface(id);
             self.ui.layer(id).closed.call(());
@@ -64,7 +64,7 @@ impl AppState {
     /// Brings the Wayland surfaces in line with the UI: creates, updates or destroys layers,
     /// then draws the ones that changed. Runs after each event loop iteration:
     /// the Wayland handlers only record what happened.
-    pub fn sync(&mut self) {
+    pub(crate) fn sync(&mut self) {
         while let Some((id, config)) = self.ui.next_dirty_layer() {
             let surface = self.surfaces.iter().find(|s| s.id == id);
             match (config.visible, surface) {

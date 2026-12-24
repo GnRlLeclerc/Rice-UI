@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-calloop = "0.14.5"
+calloop.workspace = true
 calloop-wayland-source = "0.4.2"
 dpi.workspace = true
 rice-core = { version = "0.1.0", path = "../rice-core" }
